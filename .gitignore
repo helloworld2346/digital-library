@@ -1,0 +1,18 @@
+# Binaries & build outputs
+backend/bin/
+backend/go-library-server
+backend/go-library-server.exe
+backend/storage/
+frontend/node_modules/
+frontend/dist/
+
+# Environment files
+.env
+backend/.env
+frontend/.env.local
+
+# OS / IDE
+.DS_Store
+*.swp
+.idea/
+.vscode/
