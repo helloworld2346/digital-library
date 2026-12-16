@@ -51,7 +51,7 @@ function CategoryTreeItem({
         type="button"
         onClick={() => onSelect(category.id)}
         style={{ paddingLeft: `${12 + depth * 14}px` }}
-        className={`group flex w-full items-center justify-between rounded-lg pr-3 py-2 text-left text-[13.5px] transition-all duration-150 ${
+        className={`group flex w-full items-center justify-between rounded-lg pr-2.5 py-2 text-left text-[13.5px] transition-all duration-150 ${
           isSelected
             ? 'bg-ruby-50 font-semibold text-ruby-700'
             : 'text-apple-ink/85 hover:bg-black/[0.04] hover:text-apple-ink'
@@ -291,7 +291,7 @@ export function SidebarDrawer() {
 
         {/* Body: Left Dynamic Category Tree + Right Filtered & Paginated Resources */}
         <div className="flex flex-1 min-h-0 flex-col md:flex-row">
-          {/* Left: Category Tree */}
+          {/* Left: Category Tree (Read-only on Public UI; Managed via CMS) */}
           <aside className="w-full md:w-64 shrink-0 border-b md:border-b-0 md:border-r border-black/[0.08] bg-apple-surface/65 p-4 overflow-y-auto overscroll-contain">
             <div className="mb-2.5 flex items-center gap-2 px-2 text-[11.5px] font-semibold uppercase tracking-wider text-apple-muted">
               <FolderTree className="h-3.5 w-3.5 text-ruby-700" />
@@ -350,7 +350,9 @@ export function SidebarDrawer() {
                 options={SORT_OPTIONS}
                 onChange={(val) => setSort(val)}
                 ariaLabel="Sắp xếp tài nguyên"
-                className="w-40 shrink-0"
+                className="w-44 shrink-0"
+                align="right"
+                size="sm"
               />
             </div>
 
@@ -370,7 +372,7 @@ export function SidebarDrawer() {
                     Chưa có tài nguyên trong chuyên mục này
                   </p>
                   <p className="mt-1 text-[12.5px] text-apple-muted">
-                    Quản trị viên có thể xuất bản tài nguyên mới vào chuyên mục này bất cứ lúc nào.
+                    Tài nguyên mới sẽ hiển thị ngay khi được xuất bản từ Cổng Quản trị CMS.
                   </p>
                 </div>
               ) : (

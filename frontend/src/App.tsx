@@ -1,4 +1,5 @@
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { useEffect } from 'react';
+import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Navbar } from './components/layout/Navbar';
 import { SidebarDrawer } from './components/layout/SidebarDrawer';
@@ -9,6 +10,9 @@ import { ScrollToTopButton } from './components/common/ScrollToTopButton';
 import { HomePage } from './pages/HomePage';
 import { CatalogPage } from './pages/CatalogPage';
 import { ResourcePreviewPage } from './pages/ResourcePreviewPage';
+import { BookReaderPage } from './pages/BookReaderPage';
+import { AdminPage } from './pages/AdminPage';
+import { useAuthStore } from './store/authStore';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -19,25 +23,50 @@ const queryClient = new QueryClient({
   },
 });
 
+function AppShell() {
+  const location = useLocation();
+  const hydrate = useAuthStore((s) => s.hydrate);
+  const isReaderMode = location.pathname.startsWith('/read/');
+  const isCmsMode = location.pathname.startsWith('/admin');
+
+  useEffect(() => {
+    hydrate();
+  }, [hydrate]);
+
+  // Dedicated standalone CMS shell — completely isolated from public Navbar/Footer
+  if (isCmsMode) {
+    return (
+      <Routes>
+        <Route path="/admin/*" element={<AdminPage />} />
+      </Routes>
+    );
+  }
+
+  return (
+    <div className="flex min-h-screen flex-col bg-white text-apple-ink">
+      {!isReaderMode && <Navbar />}
+      <div className="flex-1">
+        <Routes>
+          <Route path="/" element={<HomePage />} />
+          <Route path="/library/:section" element={<CatalogPage />} />
+          <Route path="/resource/:id" element={<ResourcePreviewPage />} />
+          <Route path="/read/:id" element={<BookReaderPage />} />
+        </Routes>
+      </div>
+      {!isReaderMode && <Footer />}
+      <SidebarDrawer />
+      <AdminNoticeModal />
+      <GlobalAudioPlayer />
+      {!isReaderMode && <ScrollToTopButton />}
+    </div>
+  );
+}
+
 export function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
-        <div className="flex min-h-screen flex-col bg-white text-apple-ink">
-          <Navbar />
-          <div className="flex-1">
-            <Routes>
-              <Route path="/" element={<HomePage />} />
-              <Route path="/library/:section" element={<CatalogPage />} />
-              <Route path="/resource/:id" element={<ResourcePreviewPage />} />
-            </Routes>
-          </div>
-          <Footer />
-          <SidebarDrawer />
-          <AdminNoticeModal />
-          <GlobalAudioPlayer />
-          <ScrollToTopButton />
-        </div>
+        <AppShell />
       </BrowserRouter>
     </QueryClientProvider>
   );

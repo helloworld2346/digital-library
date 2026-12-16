@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight, BookOpen, ChevronLeft, ChevronRight } from 'lucide-react';
 import { DongSonBackground } from './DongSonBackground';
 import { useResources } from '../../api/library';
 import { useUIStore } from '../../store/uiStore';
+import { useSiteSettingsStore } from '../../store/siteSettingsStore';
 
 function getCircularOffset(index: number, active: number, total: number): number {
   let diff = (index - active) % total;
@@ -15,11 +16,25 @@ function getCircularOffset(index: number, active: number, total: number): number
 export function HeroBanner() {
   const navigate = useNavigate();
   const openDrawer = useUIStore((s) => s.openDrawer);
-  const { data: featuredBooks = [] } = useResources({
+  const settings = useSiteSettingsStore((s) => s.settings);
+  const { data: rawFeaturedBooks = [] } = useResources({
     section: 'books',
     featured: true,
-    limit: 5,
+    limit: 12,
   });
+
+  const featuredBooks = useMemo(() => {
+    const order = settings.heroFeaturedBookIds;
+    if (!order || order.length === 0) return rawFeaturedBooks.slice(0, 6);
+    const rank = new Map(order.map((id, idx) => [id, idx]));
+    return [...rawFeaturedBooks]
+      .sort((a, b) => {
+        const ra = rank.has(a.id) ? rank.get(a.id)! : 999;
+        const rb = rank.has(b.id) ? rank.get(b.id)! : 999;
+        return ra - rb;
+      })
+      .slice(0, 6);
+  }, [rawFeaturedBooks, settings.heroFeaturedBookIds]);
 
   const [activeIndex, setActiveIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
@@ -29,11 +44,12 @@ export function HeroBanner() {
 
   useEffect(() => {
     if (count <= 1 || isPaused) return;
+    const ms = Math.max(3000, Math.round((settings.heroAutoPlaySeconds || 6.5) * 1000));
     const timer = window.setInterval(() => {
       setActiveIndex((prev) => (prev + 1) % count);
-    }, 6500);
+    }, ms);
     return () => window.clearInterval(timer);
-  }, [count, isPaused]);
+  }, [count, isPaused, settings.heroAutoPlaySeconds]);
 
   const handlePrev = () => {
     if (count <= 1) return;
@@ -66,8 +82,7 @@ export function HeroBanner() {
                 &ldquo;
               </span>
               <p className="px-4 font-serif text-[15px] italic leading-relaxed text-amber-50 sm:text-[16px]">
-                Bất luận làm công việc gì cũng cần phải đọc sách. Siêng xem sách và xem được nhiều
-                sách là một việc đáng quý.
+                {settings.heroQuote}
               </p>
               <span
                 aria-hidden="true"
@@ -77,7 +92,7 @@ export function HeroBanner() {
               </span>
               <footer className="mt-2 pl-4 flex items-center gap-2 text-[11.5px] font-semibold uppercase tracking-wider text-amber-300">
                 <span className="h-px w-5 bg-amber-300/60" />
-                <span>Chủ tịch Hồ Chí Minh</span>
+                <span>{settings.heroQuoteAuthor}</span>
               </footer>
             </blockquote>
 

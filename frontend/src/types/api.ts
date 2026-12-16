@@ -81,6 +81,14 @@ export interface BookChapter {
   sort_order: number;
 }
 
+export interface BookPage {
+  id: string;
+  resource_id: string;
+  chapter_id?: string | null;
+  page_number: number;
+  content: string;
+}
+
 export interface ResourceDetailResponse {
   resource: Resource;
   chapters: BookChapter[];
@@ -88,4 +96,19 @@ export interface ResourceDetailResponse {
   same_category: Resource[];
   suggested: Resource[];
   newest: Resource[];
+}
+
+export interface BookPageListResponse {
+  items: BookPage[];
+}
+
+export interface AuthLoginResponse {
+  token: string;
+  user: User;
+}
+
+export interface UploadMediaResponse {
+  path: string;
+  url: string;
+  size: number;
 }

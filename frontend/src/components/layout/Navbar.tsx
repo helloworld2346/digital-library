@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   BookOpen,
   FileText,
@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { SECTIONS, type Section } from '../../types/api';
 import { useUIStore } from '../../store/uiStore';
+import { useAuthStore } from '../../store/authStore';
 import { useResources } from '../../api/library';
 
 const SECTION_ICONS: Record<Section, typeof BookOpen> = {
@@ -25,6 +26,10 @@ const SECTION_ICONS: Record<Section, typeof BookOpen> = {
 
 export function Navbar() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const user = useAuthStore((s) => s.user);
+  const isAdmin = user?.role === 'admin';
+  const isOnAdminPage = location.pathname.startsWith('/admin');
   const {
     activeDrawerSection,
     openDrawer,
@@ -34,6 +39,15 @@ export function Navbar() {
     isAdminPanelOpen,
     setAdminPanelOpen,
   } = useUIStore();
+
+  const handleAdminClick = () => {
+    closeDrawer();
+    if (isAdmin) {
+      navigate(isOnAdminPage ? '/' : '/admin');
+    } else {
+      setAdminPanelOpen(!isAdminPanelOpen);
+    }
+  };
 
   const [searchFocused, setSearchFocused] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -191,15 +205,23 @@ export function Navbar() {
 
           <button
             type="button"
-            onClick={() => setAdminPanelOpen(!isAdminPanelOpen)}
+            onClick={handleAdminClick}
             className={`hidden sm:inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 h-9 rounded-lg px-3.5 text-[13px] font-medium transition-all duration-200 ease-apple ${
-              isAdminPanelOpen
+              isOnAdminPage || isAdminPanelOpen
                 ? 'bg-ruby-700 text-white shadow-apple-sm'
                 : 'border border-black/[0.1] bg-white text-apple-ink hover:border-ruby-700/30 hover:text-ruby-700'
             }`}
           >
             <ShieldCheck className="h-4 w-4 shrink-0" strokeWidth={1.8} />
             <span className="whitespace-nowrap">Quản trị</span>
+            {isAdmin && (
+              <span
+                aria-label="Đã đăng nhập Quản trị viên"
+                className={`h-2 w-2 rounded-full ${
+                  isOnAdminPage ? 'bg-amber-300' : 'bg-emerald-500'
+                }`}
+              />
+            )}
           </button>
 
           <button
@@ -237,12 +259,12 @@ export function Navbar() {
             type="button"
             onClick={() => {
               setMobileMenuOpen(false);
-              setAdminPanelOpen(true);
+              handleAdminClick();
             }}
             className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-[14px] font-medium text-ruby-700 hover:bg-ruby-50"
           >
             <ShieldCheck className="h-4 w-4" />
-            <span>Quản trị hệ thống</span>
+            <span>{isAdmin ? 'Trang Quản trị hệ thống' : 'Đăng nhập Quản trị'}</span>
           </button>
         </div>
       )}

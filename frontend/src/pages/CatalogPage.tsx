@@ -243,6 +243,8 @@ export function CatalogPage() {
                   ariaLabel="Sắp xếp tài nguyên"
                   icon={<SlidersHorizontal className="h-3.5 w-3.5" />}
                   className="w-44"
+                  align="right"
+                  size="sm"
                 />
 
                 <CustomSelect
@@ -254,6 +256,8 @@ export function CatalogPage() {
                   }}
                   ariaLabel="Số mục mỗi trang"
                   className="w-36"
+                  align="right"
+                  size="sm"
                 />
 
                 <div className="inline-flex rounded-lg border border-black/[0.08] bg-apple-surface p-0.5">

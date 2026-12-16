@@ -1,15 +1,23 @@
-import { Shield, Award, ImageIcon } from 'lucide-react';
+import { Award } from 'lucide-react';
+import { useSiteSettingsStore, type UnitBannerTheme } from '../../store/siteSettingsStore';
+
+const THEME_GRADIENTS: Record<UnitBannerTheme, string> = {
+  ruby: 'linear-gradient(120deg, #6E0E0E 0%, #991B1B 48%, #7F1212 100%)',
+  slate: 'linear-gradient(120deg, #111827 0%, #1E293B 50%, #0F172A 100%)',
+  emerald: 'linear-gradient(120deg, #064E3B 0%, #0F5132 50%, #0B3B2D 100%)',
+};
 
 export function UnitBanner() {
+  const settings = useSiteSettingsStore((s) => s.settings);
+
+  if (!settings.unitBannerVisible) return null;
+
   return (
     <section className="bg-white py-10 sm:py-12">
       <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-10">
         <div
           className="relative overflow-hidden rounded-xl border border-ruby-900/20 text-white shadow-apple-lg"
-          style={{
-            background:
-              'linear-gradient(120deg, #6E0E0E 0%, #991B1B 48%, #7F1212 100%)',
-          }}
+          style={{ background: THEME_GRADIENTS[settings.unitBannerTheme] || THEME_GRADIENTS.ruby }}
         >
           {/* Subtle Đông Sơn drum watermark (Transparent PNG) */}
           <img
@@ -31,44 +39,33 @@ export function UnitBanner() {
                 <div>
                   <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-widest text-amber-300">
                     <Award className="h-3.5 w-3.5" />
-                    Truyền thống 23-11-1965 - Quân khu 7
+                    {settings.unitBannerBadge}
                   </span>
                   <h2 className="mt-0.5 text-xl font-bold tracking-tight text-white sm:text-2xl">
-                    SƯ ĐOÀN 5 — ANH HÙNG LỰC LƯỢNG VŨ TRANG NHÂN DÂN
+                    {settings.unitBannerTitle}
                   </h2>
                 </div>
               </div>
 
               <div className="rounded-lg border border-amber-200/25 bg-black/20 px-4 py-3.5 backdrop-blur-sm">
                 <p className="font-serif text-[17px] font-semibold italic leading-snug text-amber-100 sm:text-[19px]">
-                  &ldquo;Đoàn kết trung dũng, cơ động linh hoạt, tự lực tự cường, đánh thắng mọi kẻ
-                  thù&rdquo;
+                  &ldquo;{settings.unitBannerSlogan}&rdquo;
                 </p>
               </div>
 
               <p className="max-w-2xl text-[13.5px] leading-relaxed text-white/85">
-                Không gian Thư viện Số điện tử góp phần xây dựng môi trường văn hóa đọc chính quy,
-                hiện đại; lưu giữ, lan tỏa giá trị truyền thống và nâng cao tri thức cho cán bộ,
-                chiến sĩ toàn Sư đoàn.
+                {settings.unitBannerDescription}
               </p>
             </div>
 
-            {/* Right: Ready-to-replace Unit Photo Frame */}
+            {/* Right: Unit Photo Frame */}
             <div className="lg:col-span-5">
-              <div className="relative flex aspect-[16/9] w-full flex-col items-center justify-center overflow-hidden rounded-xl border border-amber-200/30 bg-black/25 p-5 text-center backdrop-blur-sm">
-                <div className="flex h-11 w-11 items-center justify-center rounded-lg border border-amber-200/30 bg-white/10 text-amber-200">
-                  <ImageIcon className="h-5 w-5" />
-                </div>
-                <p className="mt-3 text-[13.5px] font-semibold text-white">
-                  Khung ảnh giới thiệu đơn vị &amp; Slogan
-                </p>
-                <p className="mt-1 max-w-xs text-[12px] text-white/70">
-                  Ảnh mẫu tạm thời — bạn có thể thay bằng ảnh hoạt động đơn vị (16:9) bất cứ lúc nào.
-                </p>
-                <div className="mt-3 inline-flex items-center gap-1.5 rounded-md border border-white/15 bg-white/10 px-2.5 py-1 text-[11px] font-medium text-amber-200">
-                  <Shield className="h-3 w-3" />
-                  <span>public/assets/unit-banner.jpg</span>
-                </div>
+              <div className="relative aspect-[16/9] w-full overflow-hidden rounded-xl border border-amber-200/30 bg-black/25">
+                <img
+                  src={settings.unitBannerImageUrl || '/assets/unit-banner.jpg'}
+                  alt="Ảnh giới thiệu đơn vị & Slogan"
+                  className="h-full w-full object-cover"
+                />
               </div>
             </div>
           </div>

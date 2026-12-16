@@ -1,10 +1,19 @@
 import { useQuery } from '@tanstack/react-query';
 import { apiClient } from './client';
-import { FALLBACK_CATEGORIES, FALLBACK_RESOURCES } from '../data/mockLibrary';
+import {
+  buildDemoPagesFromChapters,
+  getDemoCategories,
+  getDemoChapters,
+  getDemoResourceDetail,
+  getDemoResources,
+} from '../data/demoStore';
 import type {
+  BookPage,
+  BookPageListResponse,
   Category,
   CategoryListResponse,
   Resource,
+  ResourceDetailResponse,
   ResourceListResponse,
   Section,
 } from '../types/api';
@@ -40,7 +49,7 @@ function filterFallbackResources(params: {
   limit?: number;
   offset?: number;
 }): { items: Resource[]; total: number } {
-  let list = [...FALLBACK_RESOURCES];
+  let list = [...getDemoResources()];
   if (params.section) {
     list = list.filter((r) => r.section === params.section);
   }
@@ -74,7 +83,7 @@ export function useCategories(section: Section | null) {
   return useQuery<Category[]>({
     queryKey: ['categories', section],
     enabled: Boolean(section),
-    staleTime: 60_000,
+    staleTime: 30_000,
     queryFn: async () => {
       if (!section) return [];
       try {
@@ -84,9 +93,9 @@ export function useCategories(section: Section | null) {
         if (res.data.items && res.data.items.length > 0) {
           return res.data.items;
         }
-        return FALLBACK_CATEGORIES[section] ?? [];
+        return getDemoCategories(section);
       } catch {
-        return FALLBACK_CATEGORIES[section] ?? [];
+        return getDemoCategories(section);
       }
     },
   });
@@ -216,6 +225,49 @@ export function usePaginatedResources(params: {
           totalPages: Math.max(1, Math.ceil(fb.total / pageSize)),
         };
       }
+    },
+  });
+}
+
+export function useResourceDetail(id: string | undefined) {
+  return useQuery<ResourceDetailResponse | null>({
+    queryKey: ['resource-detail', id],
+    enabled: Boolean(id),
+    staleTime: 20_000,
+    queryFn: async () => {
+      if (!id) return null;
+      try {
+        const res = await apiClient.get<ResourceDetailResponse>(`/resources/${id}`);
+        if (res.data && res.data.resource) {
+          return res.data;
+        }
+        return getDemoResourceDetail(id);
+      } catch {
+        return getDemoResourceDetail(id);
+      }
+    },
+  });
+}
+
+export function useBookPages(id: string | undefined) {
+  return useQuery<BookPage[]>({
+    queryKey: ['book-pages', id],
+    enabled: Boolean(id),
+    staleTime: 30_000,
+    queryFn: async () => {
+      if (!id) return [];
+      try {
+        const res = await apiClient.get<BookPageListResponse>(`/resources/${id}/pages`);
+        if (res.data.items && res.data.items.length > 0) {
+          return res.data.items;
+        }
+      } catch {
+        // fallback to demo pages below
+      }
+      const detail = getDemoResourceDetail(id);
+      if (!detail) return [];
+      const chapters = getDemoChapters(detail.resource);
+      return buildDemoPagesFromChapters(detail.resource, chapters);
     },
   });
 }

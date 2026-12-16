@@ -14,6 +14,7 @@ interface CustomSelectProps<T extends string = string> {
   icon?: ReactNode;
   className?: string;
   align?: 'left' | 'right';
+  size?: 'sm' | 'md';
 }
 
 export function CustomSelect<T extends string = string>({
@@ -22,8 +23,9 @@ export function CustomSelect<T extends string = string>({
   onChange,
   ariaLabel,
   icon,
-  className = '',
-  align = 'right',
+  className = 'w-full',
+  align = 'left',
+  size = 'sm',
 }: CustomSelectProps<T>) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -50,21 +52,23 @@ export function CustomSelect<T extends string = string>({
     };
   }, [open]);
 
+  const sizeClass = size === 'md' ? 'h-10 text-[13.5px]' : 'h-9 text-[12.5px]';
+
   return (
-    <div ref={containerRef} className={`relative inline-block ${className}`}>
+    <div ref={containerRef} className={`relative block ${className}`}>
       <button
         type="button"
         aria-label={ariaLabel}
         aria-haspopup="listbox"
         aria-expanded={open}
         onClick={() => setOpen((prev) => !prev)}
-        className={`flex h-9 w-full items-center justify-between gap-2 rounded-lg border bg-white px-3 text-[12.5px] font-medium text-apple-ink transition-all duration-150 ${
+        className={`flex ${sizeClass} w-full items-center justify-between gap-2 rounded-lg border bg-white px-3 font-medium text-apple-ink transition-all duration-150 ${
           open
-            ? 'border-ruby-700/45 ring-2 ring-ruby-700/10'
-            : 'border-black/[0.09] hover:border-black/[0.18] hover:bg-apple-surface/40'
+            ? 'border-ruby-700/45 ring-2 ring-ruby-700/12'
+            : 'border-black/[0.1] hover:border-black/[0.2] hover:bg-apple-surface/40'
         }`}
       >
-        <span className="flex items-center gap-1.5 truncate">
+        <span className="flex min-w-0 items-center gap-1.5 truncate">
           {icon && <span className="shrink-0 text-apple-muted">{icon}</span>}
           <span className="truncate">{selectedOption?.label}</span>
         </span>
@@ -79,7 +83,7 @@ export function CustomSelect<T extends string = string>({
         <ul
           role="listbox"
           aria-label={ariaLabel}
-          className={`absolute top-full z-50 mt-1.5 min-w-full w-max max-w-[240px] overflow-hidden rounded-xl border border-black/[0.09] bg-white/95 p-1 shadow-apple-lg backdrop-blur-xl ${
+          className={`absolute top-full z-[80] mt-1.5 min-w-full w-max max-w-[min(360px,88vw)] max-h-64 overflow-y-auto overscroll-contain rounded-xl border border-black/[0.1] bg-white p-1 shadow-[0_16px_40px_-10px_rgba(0,0,0,0.22)] ${
             align === 'right' ? 'right-0' : 'left-0'
           }`}
         >
@@ -93,7 +97,7 @@ export function CustomSelect<T extends string = string>({
                     onChange(opt.value);
                     setOpen(false);
                   }}
-                  className={`flex w-full items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-left text-[12.5px] transition-colors ${
+                  className={`flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-[13px] transition-colors ${
                     isSelected
                       ? 'bg-ruby-50 font-semibold text-ruby-700'
                       : 'text-apple-ink hover:bg-apple-surface'
