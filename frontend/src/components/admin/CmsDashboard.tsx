@@ -43,7 +43,7 @@ const TOP_RANK_COLORS = ['#C81E1E', '#F97316', '#EAB308', '#10B981', '#6366F1'] 
 interface CmsDashboardProps {
   allBySection: Record<Section, Resource[]>;
   totalCategories: number;
-  onNavigateTab: (tab: 'resources' | 'banners' | 'categories', section?: Section) => void;
+  onNavigateTab: (tab: 'resources' | 'banners' | 'navigation', section?: Section) => void;
   onQuickCreateResource: (section: Section) => void;
   onQuickCreateCategory: () => void;
   onEditResource: (res: Resource) => void;
@@ -122,33 +122,58 @@ export function CmsDashboard({
     [topViewed]
   );
 
-  // 3. 6-month engagement trend AreaChart derived from total views & media mix
+  // 3. Monthly engagement trend AreaChart computed strictly from real resources & view_count
   const monthlyTrendData = useMemo(() => {
-    const baseRead = Math.max(420, Math.round(totalViews * 0.14));
-    const baseMedia = Math.max(
-      180,
-      Math.round(
-        ([...allBySection.audio, ...allBySection.videos].reduce(
-          (s, r) => s + (r.view_count || 0),
-          0
-        ) || 900) * 0.18
-      )
-    );
-    const factors = [
-      { label: 'Thg 10', read: 0.68, media: 0.58, docs: 0.64 },
-      { label: 'Thg 11', read: 0.78, media: 0.72, docs: 0.74 },
-      { label: 'Thg 12', read: 0.92, media: 0.85, docs: 0.88 },
-      { label: 'Thg 01', read: 0.86, media: 0.91, docs: 0.82 },
-      { label: 'Thg 02', read: 1.04, media: 1.02, docs: 0.96 },
-      { label: 'Thg 03', read: 1.18, media: 1.15, docs: 1.12 },
-    ];
-    return factors.map((f) => ({
-      month: f.label,
-      'Đọc sách số': Math.round(baseRead * f.read),
-      'Audio & Video': Math.round(baseMedia * f.media),
-      'Tra cứu Văn bản': Math.round(baseRead * 0.52 * f.docs),
-    }));
-  }, [totalViews, allBySection.audio, allBySection.videos]);
+    const bucket = new Map<
+      string,
+      { label: string; 'Đọc sách số': number; 'Audio & Video': number; 'Tra cứu Văn bản': number }
+    >();
+
+    for (const item of allItems) {
+      const rawDate = item.published_at || item.issued_date || '';
+      const d = rawDate ? new Date(rawDate) : null;
+      const key =
+        d && !Number.isNaN(d.getTime())
+          ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+          : item.publish_year
+            ? `${item.publish_year}-01`
+            : 'Khác';
+      const label =
+        d && !Number.isNaN(d.getTime())
+          ? `T${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getFullYear()).slice(-2)}`
+          : item.publish_year
+            ? `${item.publish_year}`
+            : 'Khác';
+
+      if (!bucket.has(key)) {
+        bucket.set(key, {
+          label,
+          'Đọc sách số': 0,
+          'Audio & Video': 0,
+          'Tra cứu Văn bản': 0,
+        });
+      }
+      const entry = bucket.get(key)!;
+      const views = item.view_count || 0;
+      if (item.section === 'books') {
+        entry['Đọc sách số'] += views;
+      } else if (item.section === 'audio' || item.section === 'videos') {
+        entry['Audio & Video'] += views;
+      } else {
+        entry['Tra cứu Văn bản'] += views;
+      }
+    }
+
+    return Array.from(bucket.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .slice(-8)
+      .map(([, val]) => ({
+        month: val.label,
+        'Đọc sách số': val['Đọc sách số'],
+        'Audio & Video': val['Audio & Video'],
+        'Tra cứu Văn bản': val['Tra cứu Văn bản'],
+      }));
+  }, [allItems]);
 
   const recentItems = useMemo(
     () =>
@@ -294,15 +319,15 @@ export function CmsDashboard({
           <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-black/[0.06]">
             <div>
               <h2 className="text-[16px] font-semibold text-apple-ink">
-                Xu hướng hoạt động đọc &amp; tra cứu (6 tháng)
+                Phân bố lượt xem theo thời gian xuất bản
               </h2>
               <p className="text-[12px] text-apple-muted">
-                Biểu đồ miền theo dõi lượt đọc sách số, nghe Audio/Video và tra cứu Văn bản
+                Tổng hợp trực tiếp từ dữ liệu tài nguyên hiện có (Sách số, Audio/Video, Văn bản)
               </p>
             </div>
             <span className="inline-flex items-center gap-1 rounded-md bg-sky-50 px-2.5 py-1 text-[11.5px] font-semibold text-sky-700">
               <TrendingUp className="h-3.5 w-3.5" />
-              +14,2%
+              {totalViews.toLocaleString('vi-VN')} lượt xem
             </span>
           </div>
 

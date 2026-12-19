@@ -7,6 +7,7 @@ import { Footer } from './components/layout/Footer';
 import { AdminNoticeModal } from './components/layout/AdminNoticeModal';
 import { GlobalAudioPlayer } from './components/layout/GlobalAudioPlayer';
 import { ScrollToTopButton } from './components/common/ScrollToTopButton';
+import { ConfirmModalHost } from './components/common/ConfirmModalHost';
 import { HomePage } from './pages/HomePage';
 import { CatalogPage } from './pages/CatalogPage';
 import { ResourcePreviewPage } from './pages/ResourcePreviewPage';
@@ -34,12 +35,19 @@ function AppShell() {
     hydrate();
   }, [hydrate]);
 
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+  }, [location.pathname, location.search]);
+
   // Dedicated standalone CMS shell — completely isolated from public Navbar/Footer
   if (isCmsMode) {
     return (
-      <Routes>
-        <Route path="/admin/*" element={<AdminPage />} />
-      </Routes>
+      <>
+        <Routes>
+          <Route path="/admin/*" element={<AdminPage />} />
+        </Routes>
+        <ConfirmModalHost />
+      </>
     );
   }
 
@@ -60,6 +68,7 @@ function AppShell() {
       <AdminNoticeModal />
       <GlobalAudioPlayer />
       {!isReaderMode && <ScrollToTopButton />}
+      <ConfirmModalHost />
     </div>
   );
 }

@@ -4,6 +4,8 @@ import { useSaveCategory } from '../../api/admin';
 import { flattenCategories } from '../../data/demoStore';
 import { CustomSelect, type SelectOption } from '../common/CustomSelect';
 import { SECTIONS, type Category, type Section } from '../../types/api';
+import { confirmAction } from '../../store/confirmStore';
+import { recordAuditLog } from '../../store/auditLogStore';
 
 interface CategoryFormModalProps {
   open: boolean;
@@ -65,15 +67,33 @@ export function CategoryFormModal({
       return;
     }
     setError(null);
+    const catName = name.trim();
+    const ok = await confirmAction({
+      title: editing ? 'Xác nhận cập nhật chuyên mục?' : 'Xác nhận tạo chuyên mục mới?',
+      message: editing
+        ? `Lưu thay đổi cho chuyên mục "${catName}"?`
+        : `Thêm mới chuyên mục "${catName}" vào phân khu ${sectionLabel}?`,
+      confirmLabel: editing ? 'Cập nhật' : 'Tạo chuyên mục',
+    });
+    if (!ok) return;
+
     try {
       await saveCategory.mutateAsync({
         id: editing?.id,
         section,
         parent_id: parentId || null,
-        name: name.trim(),
+        name: catName,
         description: description.trim(),
         sort_order: Number(sortOrder) || 0,
       });
+      recordAuditLog(
+        editing ? 'UPDATE' : 'CREATE',
+        'category',
+        catName,
+        editing
+          ? `Cập nhật chuyên mục thuộc phân khu ${sectionLabel}`
+          : `Tạo chuyên mục mới thuộc phân khu ${sectionLabel}`
+      );
       onClose();
     } catch (err: unknown) {
       const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error;

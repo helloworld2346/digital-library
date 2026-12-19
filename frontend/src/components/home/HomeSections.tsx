@@ -6,11 +6,13 @@ import { BookCarousel } from './BookCarousel';
 import { AudioRoomSection } from './AudioRoomSection';
 import { VideoLibrarySection } from './VideoLibrarySection';
 import { SectionHeading } from '../common/SectionHeading';
+import { useSiteSettingsStore } from '../../store/siteSettingsStore';
 
 const HOME_BOOKS_LIMIT = 10;
 
 export function HomeSections() {
   const navigate = useNavigate();
+  const visibility = useSiteSettingsStore((s) => s.settings.homeSectionsVisibility);
   const [docCategoryId, setDocCategoryId] = useState<string | null>(null);
   const [bookCategoryId, setBookCategoryId] = useState<string | null>(null);
 
@@ -37,9 +39,10 @@ export function HomeSections() {
   return (
     <div>
       {/* 1. Băng chuyền Sách Mới (Ngay sau Layout 3 cột) */}
-      <BookCarousel />
+      {visibility.bookCarousel && <BookCarousel />}
 
       {/* 2. Tủ sách điện tử (With Centered Prominent Heading + Subtle Tech Dot-Grid Background) */}
+      {visibility.ebooks && (
       <section
         className="relative overflow-hidden border-t border-black/[0.06] py-9 sm:py-10"
         style={{
@@ -121,8 +124,10 @@ export function HomeSections() {
           </div>
         </div>
       </section>
+      )}
 
       {/* 3. Văn bản chỉ đạo điều hành mới cập nhật */}
+      {visibility.documents && (
       <section
         className="relative overflow-hidden border-t border-black/[0.06] py-9 sm:py-10"
         style={{
@@ -227,12 +232,13 @@ export function HomeSections() {
           </div>
         </div>
       </section>
+      )}
 
       {/* 4. Phòng Audio Studio (Warm Ivory & Emerald Acoustic Band) */}
-      <AudioRoomSection audios={audios} />
+      {visibility.audio && <AudioRoomSection audios={audios} />}
 
       {/* 5. Thư viện Videos */}
-      <VideoLibrarySection videos={videos} />
+      {visibility.videos && <VideoLibrarySection videos={videos} />}
     </div>
   );
 }

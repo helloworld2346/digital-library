@@ -3,6 +3,8 @@ import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
   BookOpen,
+  ChevronDown,
+  ChevronRight,
   Edit3,
   ExternalLink,
   FileText,
@@ -11,6 +13,7 @@ import {
   FolderPlus,
   FolderTree,
   Headphones,
+  History,
   Image as ImageIcon,
   Layers,
   LayoutDashboard,
@@ -40,6 +43,10 @@ import { CategoryFormModal } from '../components/admin/CategoryFormModal';
 import { ResourceFormModal } from '../components/admin/ResourceFormModal';
 import { CmsDashboard } from '../components/admin/CmsDashboard';
 import { CmsBannerManager } from '../components/admin/CmsBannerManager';
+import { CmsNavManager } from '../components/admin/CmsNavManager';
+import { CmsAuditLogPanel } from '../components/admin/CmsAuditLogPanel';
+import { confirmAction } from '../store/confirmStore';
+import { recordAuditLog } from '../store/auditLogStore';
 import { SECTIONS, type Category, type Resource, type Section } from '../types/api';
 
 const SECTION_ICONS: Record<Section, typeof BookOpen> = {
@@ -50,7 +57,7 @@ const SECTION_ICONS: Record<Section, typeof BookOpen> = {
   movements: Flame,
 };
 
-type CmsModule = 'dashboard' | 'resources' | 'banners' | 'categories';
+type CmsModule = 'dashboard' | 'resources' | 'navigation' | 'banners' | 'audit';
 
 const CMS_NAV: { key: CmsModule; label: string; desc: string; icon: typeof LayoutDashboard }[] = [
   {
@@ -66,93 +73,136 @@ const CMS_NAV: { key: CmsModule; label: string; desc: string; icon: typeof Layou
     icon: Layers,
   },
   {
+    key: 'navigation',
+    label: 'Điều hướng & Chuyên mục',
+    desc: 'Tabs Navbar, khối Trang chủ & cây chuyên mục',
+    icon: FolderTree,
+  },
+  {
     key: 'banners',
-    label: 'Banner & Nổi bật',
-    desc: 'Hero 3D, câu trích dẫn & Banner đơn vị',
+    label: 'Nổi bật & Trích dẫn',
+    desc: 'Sách nổi bật & câu trích dẫn trang chủ',
     icon: ImageIcon,
   },
   {
-    key: 'categories',
-    label: 'Chuyên mục động',
-    desc: 'Cấu trúc cây phân loại theo phân khu',
-    icon: FolderTree,
+    key: 'audit',
+    label: 'Nhật ký hệ thống',
+    desc: 'Theo dõi mọi thao tác quản trị (Audit Log)',
+    icon: History,
   },
 ];
 
 function CategoryAdminTree({
   nodes,
   depth = 0,
+  collapsedIds,
+  onToggleCollapse,
   onAddChild,
   onEdit,
   onDelete,
 }: {
   nodes: Category[];
   depth?: number;
+  collapsedIds: Record<string, boolean>;
+  onToggleCollapse: (id: string) => void;
   onAddChild: (parentId: string) => void;
   onEdit: (cat: Category) => void;
   onDelete: (cat: Category) => void;
 }) {
   return (
     <div className="space-y-1.5">
-      {nodes.map((cat) => (
-        <div key={cat.id}>
-          <div
-            style={{ marginLeft: `${depth * 24}px` }}
-            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-black/[0.08] bg-white px-4 py-3 shadow-apple-sm hover:border-ruby-700/25 transition-colors"
-          >
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <span className="font-semibold text-[14px] text-apple-ink">{cat.name}</span>
-                <span className="rounded bg-apple-surface px-2 py-0.5 font-mono text-[11px] text-apple-muted">
-                  /{cat.slug}
-                </span>
+      {nodes.map((cat) => {
+        const hasChildren = Boolean(cat.children && cat.children.length > 0);
+        const isExpanded = !collapsedIds[cat.id];
+        return (
+          <div key={cat.id}>
+            <div
+              style={{ marginLeft: `${depth * 24}px` }}
+              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-black/[0.08] bg-white px-4 py-3 shadow-apple-sm hover:border-ruby-700/25 transition-colors"
+            >
+              <div className="flex min-w-0 items-start gap-2">
+                {hasChildren ? (
+                  <button
+                    type="button"
+                    onClick={() => onToggleCollapse(cat.id)}
+                    aria-label={isExpanded ? `Thu gọn ${cat.name}` : `Mở rộng ${cat.name}`}
+                    className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-black/[0.08] bg-apple-surface text-apple-ink/70 hover:border-ruby-700/30 hover:text-ruby-700 transition-colors"
+                  >
+                    {isExpanded ? (
+                      <ChevronDown className="h-3.5 w-3.5" />
+                    ) : (
+                      <ChevronRight className="h-3.5 w-3.5" />
+                    )}
+                  </button>
+                ) : (
+                  <span className="mt-0.5 inline-block h-6 w-6 shrink-0" aria-hidden="true" />
+                )}
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-semibold text-[14px] text-apple-ink">{cat.name}</span>
+                    <span className="rounded bg-apple-surface px-2 py-0.5 font-mono text-[11px] text-apple-muted">
+                      /{cat.slug}
+                    </span>
+                    {hasChildren && (
+                      <button
+                        type="button"
+                        onClick={() => onToggleCollapse(cat.id)}
+                        className="rounded bg-ruby-700/[0.08] px-2 py-0.5 text-[11px] font-medium text-ruby-700 hover:bg-ruby-700/15 transition-colors"
+                      >
+                        {cat.children!.length} mục con
+                      </button>
+                    )}
+                  </div>
+                  {cat.description && (
+                    <p className="mt-0.5 text-[12.5px] text-apple-muted">{cat.description}</p>
+                  )}
+                </div>
               </div>
-              {cat.description && (
-                <p className="mt-0.5 text-[12.5px] text-apple-muted">{cat.description}</p>
-              )}
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => onAddChild(cat.id)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-black/[0.08] bg-apple-surface/80 px-2.5 py-1.5 text-[12px] font-medium text-apple-ink hover:border-ruby-700/30 hover:text-ruby-700 transition-colors"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>Mục con</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onEdit(cat)}
+                  aria-label={`Sửa ${cat.name}`}
+                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-black/[0.08] bg-white text-apple-muted hover:border-ruby-700/30 hover:text-ruby-700 transition-colors"
+                >
+                  <Edit3 className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onDelete(cat)}
+                  aria-label={`Xóa ${cat.name}`}
+                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-black/[0.08] bg-white text-apple-muted hover:border-ruby-700/30 hover:bg-ruby-50 hover:text-ruby-700 transition-colors"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
             </div>
 
-            <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                onClick={() => onAddChild(cat.id)}
-                className="inline-flex items-center gap-1 rounded-lg border border-black/[0.08] bg-apple-surface/80 px-2.5 py-1.5 text-[12px] font-medium text-apple-ink hover:border-ruby-700/30 hover:text-ruby-700 transition-colors"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                <span>Mục con</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => onEdit(cat)}
-                aria-label={`Sửa ${cat.name}`}
-                className="flex h-8 w-8 items-center justify-center rounded-lg border border-black/[0.08] bg-white text-apple-muted hover:border-ruby-700/30 hover:text-ruby-700 transition-colors"
-              >
-                <Edit3 className="h-3.5 w-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => onDelete(cat)}
-                aria-label={`Xóa ${cat.name}`}
-                className="flex h-8 w-8 items-center justify-center rounded-lg border border-black/[0.08] bg-white text-apple-muted hover:border-ruby-700/30 hover:bg-ruby-50 hover:text-ruby-700 transition-colors"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-              </button>
-            </div>
+            {hasChildren && isExpanded && (
+              <div className="mt-1.5">
+                <CategoryAdminTree
+                  nodes={cat.children!}
+                  depth={depth + 1}
+                  collapsedIds={collapsedIds}
+                  onToggleCollapse={onToggleCollapse}
+                  onAddChild={onAddChild}
+                  onEdit={onEdit}
+                  onDelete={onDelete}
+                />
+              </div>
+            )}
           </div>
-
-          {cat.children && cat.children.length > 0 && (
-            <div className="mt-1.5">
-              <CategoryAdminTree
-                nodes={cat.children}
-                depth={depth + 1}
-                onAddChild={onAddChild}
-                onEdit={onEdit}
-                onDelete={onDelete}
-              />
-            </div>
-          )}
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }
@@ -294,6 +344,26 @@ export function AdminPage() {
   const [catModalOpen, setCatModalOpen] = useState(false);
   const [editingCat, setEditingCat] = useState<Category | null>(null);
   const [defaultParentId, setDefaultParentId] = useState<string | null>(null);
+  const [collapsedCatIds, setCollapsedCatIds] = useState<Record<string, boolean>>({});
+  const [catTreeOpen, setCatTreeOpen] = useState(true);
+
+  const toggleCatCollapse = (id: string) => {
+    setCollapsedCatIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const setAllCategoriesCollapsed = (nodes: Category[], collapsed: boolean) => {
+    const next: Record<string, boolean> = {};
+    const walk = (list: Category[]) => {
+      for (const node of list) {
+        if (node.children && node.children.length > 0) {
+          next[node.id] = collapsed;
+          walk(node.children);
+        }
+      }
+    };
+    walk(nodes);
+    setCollapsedCatIds(next);
+  };
 
   const [resModalOpen, setResModalOpen] = useState(false);
   const [editingRes, setEditingRes] = useState<Resource | null>(null);
@@ -347,16 +417,40 @@ export function AdminPage() {
   const activeNavMeta = CMS_NAV.find((n) => n.key === activeModule) || CMS_NAV[0];
 
   const handleDeleteCategory = async (cat: Category) => {
-    if (!window.confirm(`Xác nhận xóa chuyên mục "${cat.name}"?`)) return;
+    const ok = await confirmAction({
+      title: 'Xác nhận xóa chuyên mục?',
+      message: `Bạn có chắc muốn xóa chuyên mục "${cat.name}"? Các mục con liên quan cũng có thể bị ảnh hưởng.`,
+      confirmLabel: 'Xóa chuyên mục',
+      tone: 'danger',
+    });
+    if (!ok) return;
     await deleteCategory.mutateAsync({ id: cat.id, section: selectedSection });
+    recordAuditLog('DELETE', 'category', cat.name, `Xóa chuyên mục thuộc phân khu ${selectedSection}`);
   };
 
   const handleDeleteResource = async (res: Resource) => {
-    if (!window.confirm(`Xác nhận xóa tài nguyên "${res.title}"?`)) return;
+    const ok = await confirmAction({
+      title: 'Xác nhận xóa tài nguyên?',
+      message: `Bạn có chắc muốn xóa vĩnh viễn tài nguyên "${res.title}"?`,
+      confirmLabel: 'Xóa tài nguyên',
+      tone: 'danger',
+    });
+    if (!ok) return;
     await deleteResource.mutateAsync(res.id);
+    recordAuditLog('DELETE', 'resource', res.title, `Xóa tài nguyên khỏi kho ${res.section}`);
   };
 
   const handleToggleFeaturedQuick = async (item: Resource) => {
+    const nextFeatured = !item.is_featured;
+    const ok = await confirmAction({
+      title: nextFeatured ? 'Đánh dấu nổi bật?' : 'Gỡ trạng thái nổi bật?',
+      message: nextFeatured
+        ? `Đưa "${item.title}" vào danh sách tài nguyên nổi bật?`
+        : `Gỡ "${item.title}" khỏi danh sách tài nguyên nổi bật?`,
+      confirmLabel: nextFeatured ? 'Đánh dấu nổi bật' : 'Gỡ nổi bật',
+      tone: nextFeatured ? 'primary' : 'danger',
+    });
+    if (!ok) return;
     await saveResource.mutateAsync({
       payload: {
         id: item.id,
@@ -376,9 +470,15 @@ export function AdminPage() {
         audio_url: item.audio_url,
         video_url: item.video_url,
         duration_seconds: item.duration_seconds,
-        is_featured: !item.is_featured,
+        is_featured: nextFeatured,
       },
     });
+    recordAuditLog(
+      'TOGGLE',
+      'resource',
+      item.title,
+      nextFeatured ? 'Đánh dấu nổi bật' : 'Gỡ trạng thái nổi bật'
+    );
   };
 
   const SidebarContent = (
@@ -409,18 +509,14 @@ export function AdminPage() {
         </button>
       </div>
 
-      {/* Mode Badge */}
-      <div className="px-4 pt-4">
-        {isDemoMode ? (
+      {/* Mode Badge (Offline Demo only) */}
+      {isDemoMode && (
+        <div className="px-4 pt-4">
           <div className="rounded-lg border border-amber-400/25 bg-amber-400/10 px-3 py-2 text-[11.5px] font-medium text-amber-200">
             Chế độ Offline Demo (Lưu trình duyệt)
           </div>
-        ) : (
-          <div className="rounded-lg border border-emerald-400/25 bg-emerald-400/10 px-3 py-2 text-[11.5px] font-medium text-emerald-300">
-            Đã kết nối Go API + PostgreSQL
-          </div>
-        )}
-      </div>
+        </div>
+      )}
 
       {/* Main CMS Navigation */}
       <nav className="flex-1 space-y-1 px-3 py-5" aria-label="Điều hướng CMS">
@@ -830,75 +926,132 @@ export function AdminPage() {
             </div>
           )}
 
-          {/* ================= MODULE 3: BANNERS & HERO SHOWCASE ================= */}
-          {activeModule === 'banners' && <CmsBannerManager allBooks={allBooks} />}
+          {/* ================= MODULE 3: UNIFIED NAVIGATION, HOME SECTIONS & CATEGORIES ================= */}
+          {activeModule === 'navigation' && (
+            <div className="space-y-6">
+              <CmsNavManager />
 
-          {/* ================= MODULE 4: DYNAMIC CATEGORY TREE ================= */}
-          {activeModule === 'categories' && (
-            <div className="space-y-5">
-              {/* Section Filter Bar */}
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-black/[0.08] bg-white p-3.5 shadow-apple-sm">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {SECTIONS.map((sec) => (
-                    <button
-                      key={sec.key}
-                      type="button"
-                      onClick={() => setSelectedSection(sec.key)}
-                      className={`rounded-lg px-3 py-1.5 text-[13px] font-medium transition-colors ${
-                        selectedSection === sec.key
-                          ? 'bg-ruby-700 text-white shadow-apple-sm'
-                          : 'text-apple-muted hover:bg-apple-surface hover:text-apple-ink'
-                      }`}
-                    >
-                      {sec.label}
-                    </button>
-                  ))}
+              {/* Dynamic Category Tree (Collapsible) */}
+              <div className="rounded-xl border border-black/[0.08] bg-white p-5 shadow-apple-sm">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setCatTreeOpen((v) => !v)}
+                    className="flex items-center gap-2.5 text-left"
+                  >
+                    <span className="flex h-7 w-7 items-center justify-center rounded-md border border-black/[0.08] bg-apple-surface text-apple-ink">
+                      {catTreeOpen ? (
+                        <ChevronDown className="h-4 w-4" />
+                      ) : (
+                        <ChevronRight className="h-4 w-4" />
+                      )}
+                    </span>
+                    <div>
+                      <h2 className="text-[16px] font-bold text-apple-ink">
+                        Cây chuyên mục con động ({flattenCategories(categories).length})
+                      </h2>
+                      <p className="text-[12.5px] text-apple-muted">
+                        Thêm, sửa, xóa chuyên mục con hiển thị ở sidebar cột trái của từng phân khu.
+                      </p>
+                    </div>
+                  </button>
+
+                  {catTreeOpen && (
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setAllCategoriesCollapsed(categories, false)}
+                        className="rounded-lg border border-black/[0.08] bg-white px-2.5 py-1.5 text-[12px] font-medium text-apple-ink hover:border-ruby-700/30 hover:text-ruby-700 transition-colors"
+                      >
+                        Mở tất cả
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setAllCategoriesCollapsed(categories, true)}
+                        className="rounded-lg border border-black/[0.08] bg-white px-2.5 py-1.5 text-[12px] font-medium text-apple-ink hover:border-ruby-700/30 hover:text-ruby-700 transition-colors"
+                      >
+                        Thu gọn
+                      </button>
+                    </div>
+                  )}
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditingCat(null);
-                    setDefaultParentId(null);
-                    setCatModalOpen(true);
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-ruby-700 px-3.5 py-2 text-[13px] font-semibold text-white hover:bg-ruby-800 transition-colors"
-                >
-                  <FolderPlus className="h-4 w-4" />
-                  <span>Thêm chuyên mục gốc</span>
-                </button>
+                {catTreeOpen && (
+                <div className="mt-4 space-y-4 border-t border-black/[0.06] pt-4">
+                {/* Section Filter Bar */}
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {SECTIONS.map((sec) => (
+                      <button
+                        key={sec.key}
+                        type="button"
+                        onClick={() => setSelectedSection(sec.key)}
+                        className={`rounded-lg px-3 py-1.5 text-[13px] font-medium transition-colors ${
+                          selectedSection === sec.key
+                            ? 'bg-ruby-700 text-white shadow-apple-sm'
+                            : 'text-apple-muted hover:bg-apple-surface hover:text-apple-ink'
+                        }`}
+                      >
+                        {sec.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingCat(null);
+                      setDefaultParentId(null);
+                      setCatModalOpen(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-ruby-700 px-3.5 py-2 text-[13px] font-semibold text-white hover:bg-ruby-800 transition-colors"
+                  >
+                    <FolderPlus className="h-4 w-4" />
+                    <span>Thêm chuyên mục gốc</span>
+                  </button>
+                </div>
+
+                {loadingCats ? (
+                  <div className="space-y-2.5">
+                    {[1, 2, 3].map((n) => (
+                      <div key={n} className="h-14 rounded-xl bg-apple-surface animate-pulse" />
+                    ))}
+                  </div>
+                ) : categories.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-black/[0.15] bg-apple-surface/30 py-10 text-center">
+                    <p className="text-[14px] font-medium text-apple-ink">
+                      Chưa có chuyên mục con nào cho phân khu này
+                    </p>
+                  </div>
+                ) : (
+                  <CategoryAdminTree
+                    nodes={categories}
+                    collapsedIds={collapsedCatIds}
+                    onToggleCollapse={toggleCatCollapse}
+                    onAddChild={(parentId) => {
+                      setEditingCat(null);
+                      setDefaultParentId(parentId);
+                      setCatModalOpen(true);
+                    }}
+                    onEdit={(cat) => {
+                      setEditingCat(cat);
+                      setDefaultParentId(cat.parent_id || null);
+                      setCatModalOpen(true);
+                    }}
+                    onDelete={handleDeleteCategory}
+                  />
+                )}
+                </div>
+                )}
               </div>
-
-              {loadingCats ? (
-                <div className="space-y-2.5">
-                  {[1, 2, 3].map((n) => (
-                    <div key={n} className="h-14 rounded-xl bg-white animate-pulse" />
-                  ))}
-                </div>
-              ) : categories.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-black/[0.15] bg-white py-12 text-center">
-                  <p className="text-[14px] font-medium text-apple-ink">
-                    Chưa có chuyên mục con nào cho phân khu này
-                  </p>
-                </div>
-              ) : (
-                <CategoryAdminTree
-                  nodes={categories}
-                  onAddChild={(parentId) => {
-                    setEditingCat(null);
-                    setDefaultParentId(parentId);
-                    setCatModalOpen(true);
-                  }}
-                  onEdit={(cat) => {
-                    setEditingCat(cat);
-                    setDefaultParentId(cat.parent_id || null);
-                    setCatModalOpen(true);
-                  }}
-                  onDelete={handleDeleteCategory}
-                />
-              )}
             </div>
           )}
+
+          {/* ================= MODULE 4: FEATURED & QUOTE ================= */}
+          {activeModule === 'banners' && <CmsBannerManager allBooks={allBooks} />}
+
+          {/* ================= MODULE 5: AUDIT LOG ================= */}
+          {activeModule === 'audit' && <CmsAuditLogPanel />}
         </main>
       </div>
 

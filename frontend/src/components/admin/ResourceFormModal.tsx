@@ -23,6 +23,8 @@ import {
 import { useCategories, useResourceDetail } from '../../api/library';
 import { flattenCategories } from '../../data/demoStore';
 import { CustomSelect, type SelectOption } from '../common/CustomSelect';
+import { confirmAction } from '../../store/confirmStore';
+import { recordAuditLog } from '../../store/auditLogStore';
 import { SECTIONS, type BookChapter, type Resource, type Section } from '../../types/api';
 import {
   encodeChapterWithPdfPage,
@@ -301,6 +303,16 @@ export function ResourceFormModal({
     const durationNum = v.duration_seconds ? Number(v.duration_seconds) : 0;
 
     setFormError(null);
+    const sectionLabel = SECTIONS.find((s) => s.key === section)?.label || section;
+    const ok = await confirmAction({
+      title: editing ? 'Xác nhận cập nhật tài nguyên?' : 'Xác nhận xuất bản tài nguyên mới?',
+      message: editing
+        ? `Lưu các thay đổi cho "${v.title}" (${sectionLabel})?`
+        : `Xuất bản "${v.title}" vào kho ${sectionLabel}?`,
+      confirmLabel: editing ? 'Cập nhật' : 'Xuất bản',
+    });
+    if (!ok) return;
+
     try {
       await saveResource.mutateAsync({
         payload: {
@@ -329,6 +341,14 @@ export function ResourceFormModal({
             ? chapters.filter((c) => c.title.trim() !== '' || c.content.trim() !== '')
             : undefined,
       });
+      recordAuditLog(
+        editing ? 'UPDATE' : 'CREATE',
+        'resource',
+        v.title,
+        editing
+          ? `Cập nhật tài nguyên trong kho ${sectionLabel}`
+          : `Xuất bản tài nguyên mới vào kho ${sectionLabel}`
+      );
       onClose();
     } catch (err: unknown) {
       const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error;

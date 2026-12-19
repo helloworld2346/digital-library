@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   BookOpen,
   Calendar,
+  ChevronDown,
   ChevronRight,
   Clock,
   Eye,
@@ -37,27 +38,43 @@ const CATALOG_PAGE_SIZE_OPTIONS: SelectOption<string>[] = PAGE_SIZE_OPTIONS.map(
   label: `${size} mục / trang`,
 }));
 
+function hasDescendant(cat: Category, targetId: string | null): boolean {
+  if (!targetId || !cat.children) return false;
+  return cat.children.some((c) => c.id === targetId || hasDescendant(c, targetId));
+}
+
 function CatalogCategoryItem({
   category,
   index,
   depth = 0,
   selectedId,
+  expandedIds,
+  onToggleExpand,
   onSelect,
 }: {
   category: Category;
   index: number;
   depth?: number;
   selectedId: string | null;
+  expandedIds: Record<string, boolean>;
+  onToggleExpand: (id: string) => void;
   onSelect: (id: string) => void;
 }) {
   const isSelected = selectedId === category.id;
+  const hasChildren = Boolean(category.children && category.children.length > 0);
+  const isExpanded = Boolean(expandedIds[category.id]) || hasDescendant(category, selectedId);
   const code = String(index + 1).padStart(2, '0');
   return (
     <div>
       <button
         type="button"
-        onClick={() => onSelect(category.id)}
-        style={{ marginLeft: `${depth * 12}px` }}
+        onClick={() => {
+          if (hasChildren) {
+            onToggleExpand(category.id);
+          }
+          onSelect(category.id);
+        }}
+        style={{ marginLeft: `${depth * 12}px`, width: depth > 0 ? `calc(100% - ${depth * 12}px)` : undefined }}
         className={`group flex w-full items-center justify-between gap-2.5 rounded-md border px-2.5 py-2 text-left text-[13.5px] transition-all duration-150 ${
           isSelected
             ? 'border-ruby-700/40 bg-gradient-to-r from-[#FFF7F7] via-white to-[#FFFBEB] font-semibold text-ruby-700 shadow-[0_2px_8px_-2px_rgba(185,28,28,0.14)]'
@@ -84,23 +101,33 @@ function CatalogCategoryItem({
           )}
           <span className="truncate">{category.name}</span>
         </div>
-        <ChevronRight
-          className={`h-3.5 w-3.5 shrink-0 transition-transform duration-150 group-hover:translate-x-0.5 ${
-            isSelected
-              ? 'text-ruby-700'
-              : 'text-apple-muted/45 group-hover:text-amber-700'
-          }`}
-        />
+        {hasChildren ? (
+          <ChevronDown
+            className={`h-3.5 w-3.5 shrink-0 transition-transform duration-150 ${
+              isExpanded ? 'rotate-180 text-ruby-700' : 'text-apple-muted/60 group-hover:text-amber-700'
+            }`}
+          />
+        ) : (
+          <ChevronRight
+            className={`h-3.5 w-3.5 shrink-0 transition-transform duration-150 group-hover:translate-x-0.5 ${
+              isSelected
+                ? 'text-ruby-700'
+                : 'text-apple-muted/45 group-hover:text-amber-700'
+            }`}
+          />
+        )}
       </button>
-      {category.children && category.children.length > 0 && (
+      {hasChildren && isExpanded && (
         <div className="mt-0.5 space-y-0.5">
-          {category.children.map((child, childIdx) => (
+          {category.children!.map((child, childIdx) => (
             <CatalogCategoryItem
               key={child.id}
               category={child}
               index={childIdx}
               depth={depth + 1}
               selectedId={selectedId}
+              expandedIds={expandedIds}
+              onToggleExpand={onToggleExpand}
               onSelect={onSelect}
             />
           ))}
@@ -114,6 +141,11 @@ export function CatalogPage() {
   const navigate = useNavigate();
   const { section: rawSection } = useParams<{ section: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
+  const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
+
+  const toggleExpand = (id: string) => {
+    setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
 
   const sectionMeta =
     SECTIONS.find((s) => s.key === rawSection) ?? SECTIONS[0];
@@ -253,6 +285,8 @@ export function CatalogPage() {
                     category={cat}
                     index={idx}
                     selectedId={selectedCategoryId}
+                    expandedIds={expandedIds}
+                    onToggleExpand={toggleExpand}
                     onSelect={(id) => handleSelectCategory(id)}
                   />
                 ))}

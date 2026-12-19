@@ -1,4 +1,4 @@
-  import {
+import {
   useState,
   useRef,
   useEffect,
@@ -7,27 +7,44 @@
 } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
+  Award,
   BookOpen,
   ClipboardCheck,
   FileText,
   Film,
-  Headphones,
   Flame,
+  Folder,
+  Globe,
+  Headphones,
   Home,
+  Layers,
   Search,
+  Star,
   X,
   Menu,
 } from "lucide-react";
-import { SECTIONS, type Section } from "../../types/api";
+import { type Section } from "../../types/api";
 import { useUIStore } from "../../store/uiStore";
+import {
+  useSiteSettingsStore,
+  type NavIconKey,
+  type NavTabItem,
+} from "../../store/siteSettingsStore";
 import { useResources } from "../../api/library";
 
-const SECTION_ICONS: Record<Section, typeof BookOpen> = {
-  books: BookOpen,
-  documents: FileText,
-  videos: Film,
-  audio: Headphones,
-  movements: Flame,
+const NAV_ICON_MAP: Record<NavIconKey, typeof BookOpen> = {
+  home: Home,
+  book: BookOpen,
+  file: FileText,
+  film: Film,
+  headphones: Headphones,
+  flame: Flame,
+  clipboard: ClipboardCheck,
+  globe: Globe,
+  layers: Layers,
+  award: Award,
+  star: Star,
+  folder: Folder,
 };
 
 export function Navbar() {
@@ -40,30 +57,33 @@ export function Navbar() {
     searchQuery,
     setSearchQuery,
   } = useUIStore();
+  const navTabs = useSiteSettingsStore((s) => s.settings.navTabs);
+  const visibleTabs = navTabs.filter((t) => t.visible);
 
   const [hasSelectedSection, setHasSelectedSection] = useState(false);
 
-  const handleHomeClick = () => {
+  const handleTabClick = (tab: NavTabItem) => {
     closeDrawer();
-    setHasSelectedSection(false);
-    if (location.pathname !== "/") {
-      navigate("/");
-    } else {
-      window.scrollTo({ top: 0, behavior: "smooth" });
+    if (tab.path.startsWith("http://") || tab.path.startsWith("https://")) {
+      window.open(tab.path, "_blank", "noopener,noreferrer");
+      return;
     }
-  };
-
-  const handleQuizClick = () => {
-    closeDrawer();
+    if (tab.sectionKey) {
+      setHasSelectedSection(true);
+      setActiveHomeSection(tab.sectionKey);
+      if (tab.sectionKey === "audio" || location.pathname !== "/") {
+        navigate(tab.path);
+      } else {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+      return;
+    }
     setHasSelectedSection(false);
-    navigate("/quiz");
-  };
-
-  const handleSectionClick = (secKey: (typeof SECTIONS)[number]["key"]) => {
-    setHasSelectedSection(true);
-    setActiveHomeSection(secKey);
-    if (location.pathname !== "/") {
-      navigate(`/library/${secKey}`);
+    if (tab.path === "/") {
+      setActiveHomeSection("books");
+    }
+    if (location.pathname !== tab.path) {
+      navigate(tab.path);
     } else {
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
@@ -86,15 +106,22 @@ export function Navbar() {
   });
 
   const librarySectionMatch = location.pathname.match(/^\/library\/([^/]+)/);
-  const activeNavKey =
-    (librarySectionMatch?.[1] as Section | undefined) ||
-    (location.pathname === "/quiz"
-      ? "quiz"
-      : location.pathname === "/"
-        ? hasSelectedSection
-          ? activeHomeSection
-          : "home"
-        : null);
+  const activeTab =
+    visibleTabs.find((t) => {
+      if (
+        librarySectionMatch?.[1] &&
+        t.sectionKey === (librarySectionMatch[1] as Section)
+      ) {
+        return true;
+      }
+      if (location.pathname === "/") {
+        return hasSelectedSection
+          ? t.sectionKey === activeHomeSection
+          : t.path === "/";
+      }
+      return t.path === location.pathname;
+    }) || null;
+  const activeNavKey = activeTab?.id ?? null;
 
   const updateIndicator = useCallback(() => {
     if (!activeNavKey) {
@@ -154,7 +181,7 @@ export function Navbar() {
 
   return (
     <header
-      className={`sticky top-0 z-40 border-t border-[#FDE047]/20 border-b border-[#5B0A0E]/40 bg-gradient-to-r from-[#7B1117]/95 via-[#8B151C]/95 to-[#720F15]/95 text-white backdrop-blur-xl transition-shadow duration-200 ${
+      className={`sticky top-0 z-40 border-t border-[#FDE047]/20 bg-gradient-to-r from-[#7B1117]/95 via-[#8B151C]/95 to-[#720F15]/95 text-white backdrop-blur-xl transition-shadow duration-200 ${
         isSticky ? "shadow-[0_6px_22px_-6px_rgba(91,10,14,0.4)]" : ""
       }`}
     >
@@ -162,7 +189,11 @@ export function Navbar() {
         {/* Brand — Hidden at top (banner visible), revealed smoothly when sticky */}
         <Link
           to="/"
-          onClick={handleHomeClick}
+          onClick={() => {
+            closeDrawer();
+            setHasSelectedSection(false);
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          }}
           className={`flex items-center shrink-0 group overflow-hidden transition-all duration-300 ease-apple ${
             isSticky
               ? "max-w-[270px] gap-2.5 opacity-100 mr-2"
@@ -201,40 +232,17 @@ export function Navbar() {
             />
           )}
 
-          <button
-            ref={(el) => {
-              tabRefs.current["home"] = el;
-            }}
-            type="button"
-            onClick={handleHomeClick}
-            className={`group relative z-10 flex h-full shrink-0 whitespace-nowrap items-center gap-1.5 px-3.5 text-[13.5px] transition-colors duration-200 ${
-              activeNavKey === "home"
-                ? "font-semibold text-white"
-                : "font-medium text-white/75 hover:text-white"
-            }`}
-          >
-            <Home
-              className={`h-4 w-4 shrink-0 transition-colors duration-200 ${
-                activeNavKey === "home"
-                  ? "text-[#FDE047]"
-                  : "text-white/60 group-hover:text-white"
-              }`}
-              strokeWidth={1.75}
-            />
-            <span className="whitespace-nowrap">Trang chủ</span>
-          </button>
-
-          {SECTIONS.map((sec) => {
-            const Icon = SECTION_ICONS[sec.key];
-            const isActive = activeNavKey === sec.key;
+          {visibleTabs.map((tab) => {
+            const Icon = NAV_ICON_MAP[tab.icon] || Layers;
+            const isActive = activeNavKey === tab.id;
             return (
               <button
-                key={sec.key}
+                key={tab.id}
                 ref={(el) => {
-                  tabRefs.current[sec.key] = el;
+                  tabRefs.current[tab.id] = el;
                 }}
                 type="button"
-                onClick={() => handleSectionClick(sec.key)}
+                onClick={() => handleTabClick(tab)}
                 className={`group relative z-10 flex h-full shrink-0 whitespace-nowrap items-center gap-1.5 px-3.5 text-[13.5px] transition-colors duration-200 ${
                   isActive
                     ? "font-semibold text-white"
@@ -249,33 +257,10 @@ export function Navbar() {
                   }`}
                   strokeWidth={1.75}
                 />
-                <span className="whitespace-nowrap">{sec.label}</span>
+                <span className="whitespace-nowrap">{tab.label}</span>
               </button>
             );
           })}
-
-          <button
-            ref={(el) => {
-              tabRefs.current["quiz"] = el;
-            }}
-            type="button"
-            onClick={handleQuizClick}
-            className={`group relative z-10 flex h-full shrink-0 whitespace-nowrap items-center gap-1.5 px-3.5 text-[13.5px] transition-colors duration-200 ${
-              activeNavKey === "quiz"
-                ? "font-semibold text-white"
-                : "font-medium text-white/75 hover:text-white"
-            }`}
-          >
-            <ClipboardCheck
-              className={`h-4 w-4 shrink-0 transition-colors duration-200 ${
-                activeNavKey === "quiz"
-                  ? "text-[#FDE047]"
-                  : "text-white/60 group-hover:text-white"
-              }`}
-              strokeWidth={1.75}
-            />
-            <span className="whitespace-nowrap">Thi trắc nghiệm</span>
-          </button>
         </nav>
 
         {/* Refined Search (fixed pl-9!) + Ruby Admin Button */}
@@ -320,7 +305,8 @@ export function Navbar() {
                 </div>
                 {searchResults.length === 0 ? (
                   <div className="px-4 py-6 text-center text-[13px] text-apple-muted">
-                    Không tìm thấy tài nguyên phù hợp với &ldquo;{searchQuery}&rdquo;
+                    Không tìm thấy tài nguyên phù hợp với &ldquo;{searchQuery}
+                    &rdquo;
                   </div>
                 ) : (
                   <ul className="divide-y divide-black/[0.05] max-h-80 overflow-y-auto">
@@ -335,7 +321,8 @@ export function Navbar() {
                           className="w-full px-3.5 py-2.5 text-left hover:bg-black/[0.03] transition-colors flex items-start gap-3"
                         >
                           <div className="mt-0.5 rounded-[3px] bg-apple-surface px-2 py-0.5 text-[10.5px] font-medium text-ruby-700 shrink-0">
-                            {SECTIONS.find((s) => s.key === item.section)?.label}
+                            {navTabs.find((t) => t.sectionKey === item.section)
+                              ?.label || item.section}
                           </div>
                           <div className="min-w-0">
                             <p className="truncate text-[13px] font-medium text-apple-ink">
@@ -373,45 +360,23 @@ export function Navbar() {
       {/* Mobile Nav Bar */}
       {mobileMenuOpen && (
         <div className="lg:hidden border-t border-white/15 bg-[#7B1117]/98 px-4 py-3 space-y-1 text-white">
-          <button
-            type="button"
-            onClick={() => {
-              setMobileMenuOpen(false);
-              handleHomeClick();
-            }}
-            className="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-[14px] font-medium text-white/90 hover:bg-white/10"
-          >
-            <Home className="h-4 w-4 text-[#FDE047]" />
-            <span>Trang chủ</span>
-          </button>
-          {SECTIONS.map((sec) => {
-            const Icon = SECTION_ICONS[sec.key];
+          {visibleTabs.map((tab) => {
+            const Icon = NAV_ICON_MAP[tab.icon] || Layers;
             return (
               <button
-                key={sec.key}
+                key={tab.id}
                 type="button"
                 onClick={() => {
                   setMobileMenuOpen(false);
-                  handleSectionClick(sec.key);
+                  handleTabClick(tab);
                 }}
                 className="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-[14px] font-medium text-white/90 hover:bg-white/10"
               >
                 <Icon className="h-4 w-4 text-[#FDE047]" />
-                <span>{sec.label}</span>
+                <span>{tab.label}</span>
               </button>
             );
           })}
-          <button
-            type="button"
-            onClick={() => {
-              setMobileMenuOpen(false);
-              handleQuizClick();
-            }}
-            className="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-[14px] font-medium text-white/90 hover:bg-white/10"
-          >
-            <ClipboardCheck className="h-4 w-4 text-[#FDE047]" />
-            <span>Thi trắc nghiệm</span>
-          </button>
         </div>
       )}
     </header>
