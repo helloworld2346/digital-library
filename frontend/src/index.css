@@ -130,3 +130,59 @@
 .pageflip-book-shell {
   filter: drop-shadow(0 20px 38px rgba(15, 23, 42, 0.16));
 }
+
+@keyframes bannerDropBounce {
+  0% {
+    opacity: 0;
+    transform: translateY(-22px);
+  }
+  65% {
+    opacity: 1;
+    transform: translateY(4px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.banner-drop-1 {
+  animation: bannerDropBounce 650ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.banner-drop-2 {
+  animation: bannerDropBounce 750ms cubic-bezier(0.22, 1, 0.36, 1) 120ms both;
+}
+
+@keyframes rubyEdgeSweep {
+  0%, 15% {
+    transform: translateX(-120%);
+    opacity: 0;
+  }
+  30%, 70% {
+    opacity: 1;
+  }
+  85%, 100% {
+    transform: translateX(320%);
+    opacity: 0;
+  }
+}
+
+@keyframes rubyBadgePulse {
+  0%, 20%, 80%, 100% {
+    background-color: rgba(185, 28, 28, 0.1);
+    color: #B91C1C;
+  }
+  45%, 55% {
+    background-color: #B91C1C;
+    color: #FDE047;
+  }
+}
+
+.ruby-edge-sweep {
+  animation: rubyEdgeSweep 3.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.ruby-badge-pulse {
+  animation: rubyBadgePulse 3.2s ease-in-out infinite;
+}

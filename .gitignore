@@ -3,6 +3,8 @@ backend/bin/
 backend/go-library-server
 backend/go-library-server.exe
 backend/storage/
+backend/tts-service/.venv/
+backend/tts-service/__pycache__/
 frontend/node_modules/
 frontend/dist/
 

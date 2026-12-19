@@ -1,22 +1,33 @@
 import type { BookChapter, Resource } from '../types/api';
 import { parseChapterPdfMeta } from './pdfBookExtractor';
 
+export interface BackendTtsVoice {
+  id: string;
+  name: string;
+  gender: 'female' | 'male';
+  region: 'north' | 'south';
+  description: string;
+  lang: string;
+  engine: string;
+}
+
+export interface BackendTtsVoicesResponse {
+  available: boolean;
+  engine: string;
+  voices: BackendTtsVoice[];
+}
+
 export interface TtsVoiceOption {
   voiceURI: string;
   name: string;
+  gender: 'female' | 'male';
+  region: 'north' | 'south';
+  description: string;
   lang: string;
-  langLabel: string;
-  isVietnamese: boolean;
-  isLocal: boolean;
+  engine?: string;
+  source: 'server' | 'browser';
 }
 
-export interface ResolvedTtsVoice {
-  voice: SpeechSynthesisVoice | null;
-  isVietnamese: boolean;
-  hasAnyVietnameseVoice: boolean;
-}
-
-// Filter out macOS / OS novelty & sound-effect voices that cannot read prose naturally
 const NOVELTY_VOICE_PREFIXES = [
   'albert',
   'bad news',
@@ -47,20 +58,6 @@ const NOVELTY_VOICE_PREFIXES = [
   'wobble',
   'zarvox',
 ];
-
-const LANG_LABELS: Record<string, string> = {
-  vi: 'Tiếng Việt',
-  en: 'Tiếng Anh',
-  fr: 'Tiếng Pháp',
-  de: 'Tiếng Đức',
-  ja: 'Tiếng Nhật',
-  ko: 'Tiếng Hàn',
-  zh: 'Tiếng Trung',
-  ru: 'Tiếng Nga',
-  es: 'Tiếng Tây Ban Nha',
-  it: 'Tiếng Ý',
-  th: 'Tiếng Thái',
-};
 
 export function isTtsSupported(): boolean {
   return (
@@ -95,27 +92,52 @@ export function isVietnameseVoice(v: SpeechSynthesisVoice): boolean {
   );
 }
 
-export function formatVoiceLanguageLabel(rawLang: string): string {
-  const norm = normalizeLang(rawLang);
-  const base = norm.split('-')[0].toLowerCase();
-  const label = LANG_LABELS[base];
-  return label ? `${label} (${norm})` : norm || 'Hệ thống';
-}
-
-function scoreVietnameseVoice(v: SpeechSynthesisVoice): number {
-  const name = (v.name || '').toLowerCase();
-  let score = 0;
-  if (v.localService) score += 50;
-  if (name.includes('enhanced') || name.includes('premium') || name.includes('natural')) score += 25;
-  if (/\blinh\b/.test(name) || name.includes('hoaimy') || name.includes('namminh') || name.includes('microsoft an')) {
-    score += 20;
+/**
+ * Fetches Vietnamese Male & Female voices from the local Go backend Offline TTS engine.
+ */
+export async function fetchBackendVietnameseVoices(): Promise<BackendTtsVoicesResponse> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 2500);
+  try {
+    const res = await fetch('/api/v1/tts/voices', { signal: controller.signal });
+    if (!res.ok) {
+      return { available: false, engine: 'none', voices: [] };
+    }
+    const data = (await res.json()) as BackendTtsVoicesResponse;
+    return {
+      available: Boolean(data?.available && Array.isArray(data?.voices) && data.voices.length > 0),
+      engine: data?.engine || 'none',
+      voices: Array.isArray(data?.voices) ? data.voices : [],
+    };
+  } catch {
+    return { available: false, engine: 'none', voices: [] };
+  } finally {
+    window.clearTimeout(timer);
   }
-  if (name.includes('google')) score += 10;
-  return score;
 }
 
 /**
- * Waits for browser SpeechSynthesis voice list to populate (Chrome/Safari load voices async).
+ * Requests a 100% offline synthesized Vietnamese WAV Blob from the local Go backend.
+ */
+export async function synthesizeVietnameseChunkWav(
+  text: string,
+  voiceId: string,
+  signal?: AbortSignal
+): Promise<Blob> {
+  const res = await fetch('/api/v1/tts/speak', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text, voice_id: voiceId }),
+    signal,
+  });
+  if (!res.ok) {
+    throw new Error(`TTS server error: ${res.status}`);
+  }
+  return res.blob();
+}
+
+/**
+ * Waits for browser SpeechSynthesis voices to load (fallback only when backend is offline).
  */
 export function ensureVoicesLoaded(timeoutMs = 700): Promise<SpeechSynthesisVoice[]> {
   if (!isTtsSupported()) return Promise.resolve([]);
@@ -139,91 +161,50 @@ export function ensureVoicesLoaded(timeoutMs = 700): Promise<SpeechSynthesisVoic
   });
 }
 
-export function listTtsVoices(): TtsVoiceOption[] {
+/**
+ * Lists ONLY Vietnamese browser voices (strictly excludes all foreign languages & novelty voices).
+ */
+export function listBrowserVietnameseVoices(): TtsVoiceOption[] {
   if (!isTtsSupported()) return [];
-  const rawVoices = (window.speechSynthesis.getVoices() || []).filter((v) => !isNoveltyVoice(v));
-
-  // Deduplicate by voiceURI
+  const raw = (window.speechSynthesis.getVoices() || []).filter(
+    (v) => !isNoveltyVoice(v) && isVietnameseVoice(v)
+  );
   const seen = new Set<string>();
-  const uniqueVoices: SpeechSynthesisVoice[] = [];
-  for (const v of rawVoices) {
-    if (!seen.has(v.voiceURI)) {
-      seen.add(v.voiceURI);
-      uniqueVoices.push(v);
-    }
-  }
-
-  uniqueVoices.sort((a, b) => {
-    const aVi = isVietnameseVoice(a);
-    const bVi = isVietnameseVoice(b);
-    if (aVi !== bVi) return aVi ? -1 : 1;
-    if (aVi && bVi) {
-      const diff = scoreVietnameseVoice(b) - scoreVietnameseVoice(a);
-      if (diff !== 0) return diff;
-    }
-    if (a.localService !== b.localService) return a.localService ? -1 : 1;
-    return a.name.localeCompare(b.name);
-  });
-
-  return uniqueVoices.map((v) => {
-    const lang = normalizeLang(v.lang);
-    return {
+  const out: TtsVoiceOption[] = [];
+  for (const v of raw) {
+    if (seen.has(v.voiceURI)) continue;
+    seen.add(v.voiceURI);
+    const lower = v.name.toLowerCase();
+    const gender: 'female' | 'male' =
+      lower.includes('nam') || lower.includes('minh') || lower.includes('an') ? 'male' : 'female';
+    out.push({
       voiceURI: v.voiceURI,
       name: v.name,
-      lang,
-      langLabel: formatVoiceLanguageLabel(lang),
-      isVietnamese: isVietnameseVoice(v),
-      isLocal: Boolean(v.localService),
-    };
-  });
+      gender,
+      region: 'north',
+      description: v.localService ? 'Giọng Tiếng Việt trên máy' : 'Giọng Tiếng Việt trình duyệt',
+      lang: 'vi-VN',
+      source: 'browser',
+    });
+  }
+  return out;
 }
 
-/**
- * Resolves the best Vietnamese voice without silently falling back to an English/foreign voice.
- */
-export function resolveTtsVoice(preferredURI?: string | null): ResolvedTtsVoice {
-  if (!isTtsSupported()) {
-    return { voice: null, isVietnamese: false, hasAnyVietnameseVoice: false };
-  }
-
-  const voices = (window.speechSynthesis.getVoices() || []).filter((v) => !isNoveltyVoice(v));
-  const viVoices = voices
-    .filter((v) => isVietnameseVoice(v))
-    .sort((a, b) => scoreVietnameseVoice(b) - scoreVietnameseVoice(a));
-
-  const hasAnyVietnameseVoice = viVoices.length > 0;
-
-  // Respect explicit user voice selection if present
+export function resolveBrowserVietnameseVoice(preferredURI?: string | null): SpeechSynthesisVoice | null {
+  if (!isTtsSupported()) return null;
+  const viVoices = (window.speechSynthesis.getVoices() || []).filter(
+    (v) => !isNoveltyVoice(v) && isVietnameseVoice(v)
+  );
+  if (viVoices.length === 0) return null;
   if (preferredURI) {
-    const exact = voices.find((v) => v.voiceURI === preferredURI);
-    if (exact) {
-      return {
-        voice: exact,
-        isVietnamese: isVietnameseVoice(exact),
-        hasAnyVietnameseVoice,
-      };
-    }
+    const exact = viVoices.find((v) => v.voiceURI === preferredURI);
+    if (exact) return exact;
   }
-
-  if (viVoices.length > 0) {
-    return {
-      voice: viVoices[0],
-      isVietnamese: true,
-      hasAnyVietnameseVoice: true,
-    };
-  }
-
-  // No Vietnamese voice installed on this workstation — do NOT silently pick English/foreign voice
-  return {
-    voice: null,
-    isVietnamese: false,
-    hasAnyVietnameseVoice: false,
-  };
+  return viVoices.find((v) => v.localService) || viVoices[0];
 }
 
 /**
- * Splits long Vietnamese text into 160-220 char sentence chunks so Chrome 109+
- * never hits the ~15-second SpeechSynthesis utterance stall bug.
+ * Splits long Vietnamese text into 160-260 char natural sentence chunks for fast, smooth audio synthesis.
  */
 export function splitTextIntoSpeechChunks(rawText: string): string[] {
   const cleaned = rawText
@@ -240,7 +221,7 @@ export function splitTextIntoSpeechChunks(rawText: string): string[] {
     .map((p) => p.trim())
     .filter(Boolean);
   const chunks: string[] = [];
-  const MAX_LEN = 210;
+  const MAX_LEN = 240;
 
   for (const para of paragraphs) {
     if (para.length <= MAX_LEN) {
@@ -322,7 +303,7 @@ export function buildSpeechTextForResource(
   if (chapters && chapters.length > 0) {
     for (const ch of chapters) {
       const { cleanText } = parseChapterPdfMeta(ch.content);
-      parts.push(`Chương ${ch.chapter_number}. ${ch.title}.`);
+      parts.push(`${ch.title}.`);
       if (cleanText) {
         parts.push(cleanText);
       }

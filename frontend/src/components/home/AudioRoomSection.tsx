@@ -16,6 +16,7 @@ import {
 import type { Resource } from '../../types/api';
 import { formatDuration } from '../../data/mockLibrary';
 import { AUDIO_SPEEDS, useAudioStore } from '../../store/audioStore';
+import { SectionHeading } from '../common/SectionHeading';
 
 interface AudioRoomSectionProps {
   audios: Resource[];
@@ -81,7 +82,7 @@ export function AudioRoomSection({ audios }: AudioRoomSectionProps) {
 
   return (
     <section
-      className="relative overflow-hidden border-y border-[#E5DEC9] py-16 text-apple-ink"
+      className="relative overflow-hidden border-y border-[#E5DEC9] py-9 sm:py-10 text-apple-ink"
       style={{
         background:
           'linear-gradient(135deg, #FBF8F2 0%, #F4EFE4 55%, #ECE4D4 100%)',
@@ -98,20 +99,15 @@ export function AudioRoomSection({ audios }: AudioRoomSectionProps) {
       />
 
       <div className="relative z-10 mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-10">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <p className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold uppercase tracking-widest text-[#14534B]">
-              <Radio className="h-3.5 w-3.5" />
-              <span>Không gian Sách nói &amp; Phát thanh nội bộ</span>
-            </p>
-            <h2 className="mt-1 text-2xl font-semibold tracking-tight text-apple-ink sm:text-[26px]">
-              Phòng Audio Studio
-            </h2>
-            <p className="mt-1 text-[13px] text-apple-muted">
-              Hỗ trợ phát trong nền khi duyệt sách và tài liệu - tự động tạm dừng khi xem video.
-            </p>
-          </div>
+        <SectionHeading
+          eyebrow="Không gian Sách nói & Phát thanh nội bộ"
+          title="Phòng Audio Studio"
+          subtitle="Hỗ trợ phát trong nền khi duyệt sách và tài liệu - tự động tạm dừng khi xem video."
+          icon={<Radio className="h-3.5 w-3.5" />}
+          accent="emerald"
+        />
 
+        <div className="mt-4 flex justify-center">
           <button
             type="button"
             onClick={() => navigate('/library/audio')}
@@ -122,10 +118,10 @@ export function AudioRoomSection({ audios }: AudioRoomSectionProps) {
           </button>
         </div>
 
-        <div className="mt-7 grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-12">
           {/* Left: Deep Heritage Emerald-Teal Acoustic Console */}
           <div
-            className="lg:col-span-7 flex flex-col justify-between rounded-xl border border-[#1D5B53]/40 p-6 text-white shadow-[0_24px_50px_-18px_rgba(13,46,44,0.45)]"
+            className="lg:col-span-7 flex flex-col justify-between rounded-lg border border-[#1D5B53]/40 p-6 text-white shadow-[0_24px_50px_-18px_rgba(13,46,44,0.45)]"
             style={{
               background:
                 'linear-gradient(145deg, #0D2E2C 0%, #133E3A 56%, #1B4E47 100%)',
@@ -133,7 +129,7 @@ export function AudioRoomSection({ audios }: AudioRoomSectionProps) {
           >
             {/* Track Info */}
             <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
-              <div className="relative h-32 w-32 shrink-0 overflow-hidden rounded-xl border border-amber-200/25 bg-black/25 shadow-lg">
+              <div className="relative h-32 w-32 shrink-0 overflow-hidden rounded-lg border border-amber-200/25 bg-black/25 shadow-lg">
                 <img
                   src={activeTrack.cover_url}
                   alt={activeTrack.title}
@@ -171,7 +167,7 @@ export function AudioRoomSection({ audios }: AudioRoomSectionProps) {
             </div>
 
             {/* Interactive Acoustic Waveform Visualizer */}
-            <div className="mt-6 rounded-xl border border-white/10 bg-black/20 px-4 py-4">
+            <div className="mt-6 rounded-lg border border-white/10 bg-black/20 px-4 py-4">
               <div
                 className="flex h-16 items-center justify-between gap-[3px] cursor-pointer"
                 role="slider"
@@ -301,7 +297,7 @@ export function AudioRoomSection({ audios }: AudioRoomSectionProps) {
           </div>
 
           {/* Right: Warm Ivory Playlist Card */}
-          <div className="lg:col-span-5 flex flex-col rounded-xl border border-[#DFD6C3] bg-white/95 p-4 shadow-apple-sm">
+          <div className="lg:col-span-5 flex flex-col rounded-lg border border-[#DFD6C3] bg-white/95 p-4 shadow-apple-sm">
             <div className="mb-3 flex items-center justify-between px-1">
               <span className="text-[12px] font-semibold uppercase tracking-wider text-[#14534B]">
                 Danh sách phát ({audios.length})

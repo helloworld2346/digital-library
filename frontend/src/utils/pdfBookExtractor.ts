@@ -14,7 +14,7 @@ export interface PdfExtractionResult {
   chapters: BookChapter[];
   totalPages: number;
   extractedPages: number;
-  method: 'outline' | 'headings' | 'chunks';
+  method: 'outline' | 'none';
   isScannedLikely: boolean;
 }
 
@@ -84,6 +84,14 @@ export function isPdfUrl(url?: string | null): boolean {
   if (trimmed.startsWith('blob:')) return true;
   const withoutQuery = trimmed.split(/[?#]/)[0].toLowerCase();
   return withoutQuery.endsWith('.pdf');
+}
+
+/**
+ * Detects legacy auto-chunked titles ("Phần 1 (Trang 1 - 6)") created before built-in-only TOC mode.
+ */
+export function isAutoChunkChapterTitle(title?: string | null): boolean {
+  if (!title) return false;
+  return /^(Phần|Phan)\s+\d+\s*\(Trang\s+\d+/i.test(title.trim());
 }
 
 /**
@@ -436,14 +444,66 @@ export async function getPdfOutlineEntries(pdf: pdfjsLib.PDFDocumentProxy): Prom
   }
 }
 
-const HEADING_REGEX =
-  /^(CHƯƠNG|Chương|PHẦN|Phần|BÀI|Bài|CHAPTER|Chapter|LỜI NÓI ĐẦU|Lời nói đầu|LỜI GIỚI THIỆU|Lời giới thiệu|KẾT LUẬN|Kết luận|PHỤ LỤC|Phụ lục)(\s+([0-9]+|[IVXLCDM]+))?(\s*[:.\-–—]\s*.*)?$/;
+const FRONT_MATTER_OUTLINE_RE =
+  /^(bìa|trang\s*bìa|cover|biên\s*mục|bản\s*quyền|copyright|lời\s*nói\s*đầu|lời\s*giới\s*thiệu|lời\s*nhà\s*xuất\s*bản|lời\s*tựa|mục\s*lục|table\s*of\s*contents|contents|toc|trang\s*trắng)\b/i;
+
+const FRONT_MATTER_PAGE_RE =
+  /(biên\s*mục\s*trên\s*xuất\s*bản\s*phẩm|thư\s*viện\s*quốc\s*gia|chịu\s*trách\s*nhiệm\s*xuất\s*bản|lời\s*nhà\s*xuất\s*bản|lời\s*giới\s*thiệu|lời\s*nói\s*đầu|lời\s*tựa|^mục\s*lục\b|\bisbn\b\s*[:\-]?\s*97[89])/i;
 
 /**
- * Automatically extracts clean Table of Contents & Chapters from a book PDF (100% offline):
- * 1) Embedded PDF Outline/Bookmarks (most accurate)
- * 2) Heading pattern detection (Chương 1, CHƯƠNG I, Phần I, Bài 1, Lời nói đầu...)
- * 3) Balanced page-group chunks fallback so TOC & TTS are always ready immediately.
+ * Detects the first PDF page (1-based) where main book content begins,
+ * skipping cover, blank/watermark pages, CIP cataloging, copyright, and publisher's note.
+ */
+export async function detectPdfMainContentStartPage(
+  pdf: pdfjsLib.PDFDocumentProxy,
+  outline?: PdfOutlineEntry[],
+): Promise<number> {
+  try {
+    if (outline && outline.length > 0) {
+      const firstMain = outline.find(
+        (entry) => entry.pageNumber > 1 && !FRONT_MATTER_OUTLINE_RE.test(entry.title.trim()),
+      );
+      if (firstMain) {
+        return firstMain.pageNumber;
+      }
+    }
+
+    const maxScan = Math.min(pdf.numPages, 15);
+    for (let p = 2; p <= maxScan; p++) {
+      const page = await pdf.getPage(p);
+      const content = await page.getTextContent();
+      const rawText = content.items
+        .map((it) => ('str' in it ? it.str : ''))
+        .join(' ')
+        .normalize('NFC')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      // Strip common watermarks / standalone page numbers to check if page is effectively blank
+      const meaningful = rawText
+        .replace(/\bSTBOOK\.VN\b/gi, '')
+        .replace(/^\d+\s*|\s*\d+$/g, '')
+        .trim();
+
+      if (meaningful.length < 45) {
+        continue;
+      }
+      if (FRONT_MATTER_PAGE_RE.test(meaningful)) {
+        continue;
+      }
+      if (meaningful.length >= 100) {
+        return p;
+      }
+    }
+  } catch {
+    // Fallback to page 1 if detection fails
+  }
+  return 1;
+}
+
+/**
+ * Extracts Table of Contents ONLY when the PDF has a built-in embedded Outline / Bookmarks (100% offline).
+ * Books without a built-in PDF outline return an empty chapters array (no fake chunking or noisy guesses).
  */
 export async function extractChaptersFromPdf(
   file: File,
@@ -456,145 +516,37 @@ export async function extractChaptersFromPdf(
   try {
     const totalPages = pdf.numPages;
     const startPage = options.skipFirstPage && totalPages > 1 ? 2 : 1;
-    const maxPages = Math.min(totalPages, options.maxPages ?? 180);
+    const maxPages = Math.min(totalPages, options.maxPages ?? 240);
 
-    const pageTexts: { pageNumber: number; text: string }[] = [];
-    let totalChars = 0;
-
-    for (let p = startPage; p <= maxPages; p++) {
-      const page = await pdf.getPage(p);
-      const text = await extractPageText(page);
-      totalChars += text.length;
-      pageTexts.push({ pageNumber: p, text });
-    }
-
-    const isScannedLikely = totalChars < 80 && pageTexts.length >= 1;
-    if (isScannedLikely) {
-      return {
-        chapters: [],
-        totalPages,
-        extractedPages: pageTexts.length,
-        method: 'chunks',
-        isScannedLikely: true,
-      };
-    }
-
-    const pageTextMap = new Map<number, string>();
-    pageTexts.forEach((pt) => pageTextMap.set(pt.pageNumber, pt.text));
-
-    // Strategy 1: Embedded PDF Outline / Bookmarks
+    // Strictly use embedded PDF Outline / Bookmarks only
     const outline = (await getPdfOutlineEntries(pdf)).filter(
       (entry) => entry.pageNumber >= startPage && entry.pageNumber <= maxPages
     );
 
-    if (outline.length >= 2) {
-      const chapters: BookChapter[] = [];
-      for (let i = 0; i < outline.length; i++) {
-        const cur = outline[i];
-        const nextStart = i + 1 < outline.length ? outline[i + 1].pageNumber - 1 : maxPages;
-        const endPage = Math.max(cur.pageNumber, nextStart);
-        const bodyParts: string[] = [];
-        for (let p = cur.pageNumber; p <= endPage; p++) {
-          const txt = pageTextMap.get(p);
-          if (txt) bodyParts.push(txt);
-        }
-        const content = encodeChapterWithPdfPage(cur.pageNumber, bodyParts.join('\n\n'));
-        if (bodyParts.length > 0 || cur.title) {
-          chapters.push({
-            id: `pdf-ol-${Date.now()}-${i + 1}`,
-            resource_id: '',
-            chapter_number: chapters.length + 1,
-            title: cur.title,
-            content,
-            sort_order: chapters.length + 1,
-          });
-        }
-      }
-
-      if (chapters.length > 0) {
-        return {
-          chapters,
-          totalPages,
-          extractedPages: pageTexts.length,
-          method: 'outline',
-          isScannedLikely: false,
-        };
-      }
-    }
-
-    // Strategy 2: Detect Vietnamese / English Chapter Headings in paragraphs
-    const detectedChapters: { title: string; startPage: number; paragraphs: string[] }[] = [];
-    for (const pt of pageTexts) {
-      const paras = pt.text
-        .split(/\n{2,}/)
-        .map((s) => s.trim())
-        .filter(Boolean);
-      for (const para of paras) {
-        const isShortHeading = para.length <= 120 && HEADING_REGEX.test(para);
-        if (isShortHeading) {
-          detectedChapters.push({ title: para, startPage: pt.pageNumber, paragraphs: [] });
-        } else {
-          if (detectedChapters.length === 0) {
-            detectedChapters.push({
-              title: 'Lời mở đầu',
-              startPage: pt.pageNumber,
-              paragraphs: [],
-            });
-          }
-          detectedChapters[detectedChapters.length - 1].paragraphs.push(para);
-        }
-      }
-    }
-
-    const meaningfulHeadingChapters = detectedChapters.filter((c) => c.paragraphs.length > 0);
-    if (meaningfulHeadingChapters.length >= 2) {
+    if (outline.length === 0) {
       return {
-        chapters: meaningfulHeadingChapters.map((c, idx) => ({
-          id: `pdf-hd-${Date.now()}-${idx + 1}`,
-          resource_id: '',
-          chapter_number: idx + 1,
-          title: c.title,
-          content: encodeChapterWithPdfPage(c.startPage, c.paragraphs.join('\n\n')),
-          sort_order: idx + 1,
-        })),
+        chapters: [],
         totalPages,
-        extractedPages: pageTexts.length,
-        method: 'headings',
+        extractedPages: 0,
+        method: 'none',
         isScannedLikely: false,
       };
     }
 
-    // Strategy 3: Balanced Page-Chunk Sections Fallback
-    const pagesPerChunk = pageTexts.length <= 10 ? 2 : pageTexts.length <= 30 ? 4 : 6;
-    const chunkChapters: BookChapter[] = [];
-    for (let i = 0; i < pageTexts.length; i += pagesPerChunk) {
-      const slice = pageTexts.slice(i, i + pagesPerChunk);
-      const fromP = slice[0].pageNumber;
-      const toP = slice[slice.length - 1].pageNumber;
-      const cleanBody = slice
-        .map((s) => s.text)
-        .filter(Boolean)
-        .join('\n\n')
-        .trim();
-      if (!cleanBody) continue;
-      chunkChapters.push({
-        id: `pdf-ck-${Date.now()}-${chunkChapters.length + 1}`,
-        resource_id: '',
-        chapter_number: chunkChapters.length + 1,
-        title:
-          fromP === toP
-            ? `Phần ${chunkChapters.length + 1} (Trang ${fromP})`
-            : `Phần ${chunkChapters.length + 1} (Trang ${fromP} - ${toP})`,
-        content: encodeChapterWithPdfPage(fromP, cleanBody),
-        sort_order: chunkChapters.length + 1,
-      });
-    }
+    const chapters: BookChapter[] = outline.map((entry, idx) => ({
+      id: `pdf-ol-${Date.now()}-${idx + 1}`,
+      resource_id: '',
+      chapter_number: idx + 1,
+      title: entry.title,
+      content: encodeChapterWithPdfPage(entry.pageNumber, ''),
+      sort_order: idx + 1,
+    }));
 
     return {
-      chapters: chunkChapters,
+      chapters,
       totalPages,
-      extractedPages: pageTexts.length,
-      method: 'chunks',
+      extractedPages: totalPages,
+      method: 'outline',
       isScannedLikely: false,
     };
   } finally {
@@ -659,16 +611,21 @@ const cleanPdfTextCache = new Map<string, string>();
  */
 export async function extractCleanTextFromPdfUrl(
   url: string,
-  options?: { skipFirstPage?: boolean; maxPages?: number }
+  options?: { skipFirstPage?: boolean; skipFrontMatter?: boolean; maxPages?: number }
 ): Promise<string> {
-  const cacheKey = `${url}|${options?.skipFirstPage ? 'skip1' : 'all'}|${options?.maxPages ?? 120}`;
+  const mode = options?.skipFrontMatter ? 'main' : options?.skipFirstPage ? 'skip1' : 'all';
+  const cacheKey = `${url}|${mode}|${options?.maxPages ?? 120}`;
   const cached = cleanPdfTextCache.get(cacheKey);
   if (cached !== undefined) return cached;
 
   const pdf = await openPdfDocumentFromUrl(url);
   try {
     const total = pdf.numPages;
-    const startPage = options?.skipFirstPage && total > 1 ? 2 : 1;
+    let startPage = options?.skipFirstPage && total > 1 ? 2 : 1;
+    if (options?.skipFrontMatter && total > 1) {
+      const outline = await getPdfOutlineEntries(pdf);
+      startPage = await detectPdfMainContentStartPage(pdf, outline);
+    }
     const limit = Math.min(total, options?.maxPages ?? 120);
     const parts: string[] = [];
     for (let p = startPage; p <= limit; p++) {

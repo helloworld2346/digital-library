@@ -214,11 +214,16 @@ export function HeroBanner() {
 
           {/* Right: Ultra-Smooth 3D Book Showcase Stack */}
           <div className="lg:col-span-5 flex items-center justify-center">
-            <div className="book-perspective relative flex h-[360px] w-full max-w-[360px] items-center justify-center">
+            <div className="book-perspective relative flex h-[430px] w-full max-w-[440px] items-center justify-center">
+              {/* Warm ambient glow behind active book */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute h-72 w-72 rounded-full bg-amber-300/15 blur-3xl"
+              />
               {/* Soft ground shadow beneath active book */}
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute bottom-3 h-7 w-48 rounded-full bg-black/35 blur-xl"
+                className="pointer-events-none absolute bottom-3 h-8 w-60 rounded-full bg-black/45 blur-xl"
               />
 
               {featuredBooks.map((book, idx) => {
@@ -238,21 +243,21 @@ export function HeroBanner() {
                   zIndex = 30;
                   pointerEvents = 'auto';
                 } else if (isRight) {
-                  transform = 'translate3d(76px, 12px, -30px) scale(0.86) rotateY(-22deg)';
-                  opacity = 0.72;
+                  transform = 'translate3d(96px, 14px, -34px) scale(0.85) rotateY(-22deg)';
+                  opacity = 0.74;
                   zIndex = 20;
                   pointerEvents = 'auto';
                 } else if (isLeft) {
-                  transform = 'translate3d(-72px, 14px, -40px) scale(0.84) rotateY(10deg)';
-                  opacity = 0.56;
+                  transform = 'translate3d(-92px, 16px, -44px) scale(0.83) rotateY(10deg)';
+                  opacity = 0.58;
                   zIndex = 15;
                   pointerEvents = 'auto';
                 } else if (rel > 1) {
-                  transform = 'translate3d(124px, 22px, -110px) scale(0.72) rotateY(-28deg)';
+                  transform = 'translate3d(146px, 24px, -110px) scale(0.72) rotateY(-28deg)';
                   opacity = 0;
                   zIndex = 5;
                 } else {
-                  transform = 'translate3d(-120px, 22px, -110px) scale(0.72) rotateY(22deg)';
+                  transform = 'translate3d(-142px, 24px, -110px) scale(0.72) rotateY(22deg)';
                   opacity = 0;
                   zIndex = 5;
                 }
@@ -266,7 +271,7 @@ export function HeroBanner() {
                       isCurrent ? navigate(`/resource/${book.id}`) : setActiveIndex(idx)
                     }
                     style={{ transform, opacity, zIndex, pointerEvents }}
-                    className="book-3d-card absolute h-[324px] w-[230px] overflow-hidden rounded-lg border border-white/25 bg-white shadow-[0_24px_55px_-12px_rgba(0,0,0,0.52)] focus:outline-none"
+                    className="book-3d-card absolute h-[386px] w-[274px] overflow-hidden rounded-xl border border-white/30 bg-white ring-1 ring-white/20 shadow-[0_30px_70px_-14px_rgba(0,0,0,0.62)] focus:outline-none"
                   >
                     <img
                       src={book.cover_url}

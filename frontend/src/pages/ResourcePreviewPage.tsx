@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
@@ -16,7 +16,6 @@ import {
   Headphones,
   Layers,
   ListOrdered,
-  Loader2,
   Pause,
   Play,
   Radio,
@@ -27,10 +26,10 @@ import { useResourceDetail, useResources } from "../api/library";
 import { BookQrCard } from "../components/book/BookQrCard";
 import { useAudioStore } from "../store/audioStore";
 import { formatDuration } from "../data/mockLibrary";
-import { buildSpeechTextForResource } from "../utils/ttsEngine";
+
 import {
-  extractCleanTextFromPdfUrl,
   hasBrokenVietnameseSpacing,
+  isAutoChunkChapterTitle,
   isPdfUrl,
   parseChapterPdfMeta,
   resolveChapterStartPdfPage,
@@ -237,18 +236,21 @@ function SuggestedBooksSection({
 export function ResourcePreviewPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const [preparingTts, setPreparingTts] = useState(false);
 
   const { data: detail, isLoading } = useResourceDetail(id);
   const { data: audioCatalog = [] } = useResources({
     section: "audio",
     limit: 12,
   });
+  const { data: suggestedBooksForVideo = [] } = useResources({
+    section: "books",
+    limit: 5,
+    enabled: detail?.resource?.section === "videos",
+  });
 
   const activeTrack = useAudioStore((s) => s.activeTrack);
   const isPlaying = useAudioStore((s) => s.isPlaying);
   const playTrack = useAudioStore((s) => s.playTrack);
-  const playTtsResource = useAudioStore((s) => s.playTtsResource);
   const pauseForVideo = useAudioStore((s) => s.pauseForVideo);
 
   useEffect(() => {
@@ -316,64 +318,33 @@ export function ResourcePreviewPage() {
     ((matchedAudio && activeTrack?.id === matchedAudio.id) ||
       activeTrack?.id === resource.id);
 
-  const handleListenAudio = async () => {
+  const handleListenAudio = () => {
     if (matchedAudio && matchedAudio.audio_url) {
       const playlist = audioCatalog.length > 0 ? audioCatalog : [matchedAudio];
       playTrack(matchedAudio, playlist);
-      return;
     }
-
-    // Extract clean Vietnamese text directly from original PDF when available
-    // (covers PDF documents & books whose saved chapters had broken legacy spacing or are empty)
-    const shouldExtractPdfForTts =
-      isPdfUrl(resource.file_url) &&
-      (isDoc ||
-        chapters.length === 0 ||
-        chapters.some((c) => hasBrokenVietnameseSpacing(c.content)));
-
-    if (shouldExtractPdfForTts && resource.file_url) {
-      setPreparingTts(true);
-      try {
-        const cleanPdfText = await extractCleanTextFromPdfUrl(
-          resource.file_url,
-          {
-            skipFirstPage:
-              isBook && resource.cover_url?.toLowerCase().includes("-p1cover"),
-          },
-        );
-        const introParts: string[] = [];
-        if (isDoc) {
-          if (resource.doc_number)
-            introParts.push(`Văn bản số ${resource.doc_number}.`);
-          if (resource.issuing_agency)
-            introParts.push(`Cơ quan ban hành: ${resource.issuing_agency}.`);
-        }
-        introParts.push(resource.title + ".");
-        if (resource.author && !isDoc)
-          introParts.push(`Tác giả: ${resource.author}.`);
-        if (cleanPdfText) {
-          introParts.push(cleanPdfText);
-        } else if (resource.summary) {
-          introParts.push(resource.summary);
-        }
-        playTtsResource(resource, introParts.join("\n\n"));
-      } catch {
-        const speechText = buildSpeechTextForResource(resource, chapters);
-        playTtsResource(resource, speechText);
-      } finally {
-        setPreparingTts(false);
-      }
-      return;
-    }
-
-    const speechText = buildSpeechTextForResource(resource, chapters);
-    playTtsResource(resource, speechText);
   };
 
   return (
-    <main className="bg-white pb-20">
+    <main
+      className="relative overflow-hidden pb-20"
+      style={{
+        backgroundColor: '#F7F8FA',
+        backgroundImage:
+          'radial-gradient(rgba(15, 23, 42, 0.055) 1px, transparent 1px), radial-gradient(circle at 12% 10%, rgba(185, 28, 28, 0.055), transparent 40%), radial-gradient(circle at 88% 25%, rgba(217, 119, 6, 0.065), transparent 42%)',
+        backgroundSize: '24px 24px, 100% 100%, 100% 100%',
+      }}
+    >
+      {/* Subtle Heritage Trong Dong Watermark */}
+      <img
+        src="/assets/trong-dong.png"
+        alt=""
+        aria-hidden="true"
+        className="pointer-events-none absolute -right-32 top-14 h-[460px] w-[460px] select-none object-contain opacity-[0.045]"
+      />
+
       {/* Subtle Top Breadcrumb Band */}
-      <div className="border-b border-black/[0.06] bg-apple-surface/60">
+      <div className="relative z-10 border-b border-black/[0.06] bg-white/80 backdrop-blur-md">
         <div className="mx-auto flex max-w-[1320px] flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-6 lg:px-10">
           <nav
             className="flex items-center gap-2 text-[13px] text-apple-muted"
@@ -521,37 +492,26 @@ export function ResourcePreviewPage() {
                       <span>Đọc sách ngay</span>
                     </button>
 
-                    <button
-                      type="button"
-                      disabled={preparingTts}
-                      onClick={handleListenAudio}
-                      className={`inline-flex items-center gap-2 rounded-lg border px-5 py-3 text-[14px] font-semibold disabled:opacity-60 transition-all ${
-                        isThisAudioPlaying
-                          ? "border-emerald-600/30 bg-emerald-50 text-emerald-800"
-                          : "border-black/[0.12] bg-white text-apple-ink hover:border-ruby-700/35 hover:text-ruby-700"
-                      }`}
-                    >
-                      {preparingTts ? (
-                        <Loader2 className="h-4 w-4 animate-spin text-indigo-600" />
-                      ) : isThisAudioPlaying ? (
-                        <Pause className="h-4 w-4" />
-                      ) : hasRecordedAudio ? (
-                        <Headphones className="h-4 w-4 text-ruby-700" />
-                      ) : (
-                        <Radio className="h-4 w-4 text-indigo-600" />
-                      )}
-                      <span>
-                        {preparingTts
-                          ? "Đang trích xuất nội dung..."
-                          : isThisAudioPlaying
-                            ? hasRecordedAudio
-                              ? "Đang phát sách nói"
-                              : "Đang đọc tự động"
-                            : hasRecordedAudio
-                              ? "Nghe sách nói"
-                              : "Nghe sách nói (Giọng đọc tự động)"}
-                      </span>
-                    </button>
+                    {hasRecordedAudio && (
+                      <button
+                        type="button"
+                        onClick={handleListenAudio}
+                        className={`inline-flex items-center gap-2 rounded-lg border px-5 py-3 text-[14px] font-semibold transition-all ${
+                          isThisAudioPlaying
+                            ? "border-emerald-600/30 bg-emerald-50 text-emerald-800"
+                            : "border-black/[0.12] bg-white text-apple-ink hover:border-ruby-700/35 hover:text-ruby-700"
+                        }`}
+                      >
+                        {isThisAudioPlaying ? (
+                          <Pause className="h-4 w-4" />
+                        ) : (
+                          <Headphones className="h-4 w-4 text-ruby-700" />
+                        )}
+                        <span>
+                          {isThisAudioPlaying ? "Đang phát sách nói" : "Nghe sách nói"}
+                        </span>
+                      </button>
+                    )}
 
                     {resource.file_url && (
                       <a
@@ -582,74 +542,82 @@ export function ResourcePreviewPage() {
                   </div>
                 </div>
 
-                {/* Table of Contents (Mục lục chương) */}
-                <div className="rounded-xl border border-black/[0.08] bg-white p-6 sm:p-7 shadow-apple-sm">
-                  <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-black/[0.06]">
-                    <div className="flex items-center gap-2">
-                      <ListOrdered className="h-4 w-4 text-ruby-700" />
-                      <h2 className="text-[17px] font-semibold text-apple-ink">
-                        Mục lục chương
-                      </h2>
-                    </div>
-                    <span className="text-[12.5px] text-apple-muted">
-                      {chapters.length} chương -{" "}
-                      {Math.max(page_count, chapters.length * 2)} trang đọc 3D
-                    </span>
-                  </div>
+                {/* Table of Contents (Only shown when book genuinely has built-in / authored chapters) */}
+                {(() => {
+                  const visibleChapters = isPdfUrl(resource.file_url)
+                    ? chapters.filter(
+                        (ch) =>
+                          !isAutoChunkChapterTitle(ch.title) &&
+                          !hasBrokenVietnameseSpacing(ch.title),
+                      )
+                    : chapters;
 
-                  {chapters.length === 0 ? (
-                    <p className="py-6 text-[13.5px] text-apple-muted">
-                      Bấm &ldquo;Đọc sách ngay&rdquo; để mở toàn bộ nội dung
-                      trên trình đọc lật trang 3D.
-                    </p>
-                  ) : (
-                    <div className="mt-2 divide-y divide-black/[0.06]">
-                      {chapters.map((ch) => {
-                        const { cleanText } = parseChapterPdfMeta(ch.content);
-                        const startPdfPage = resolveChapterStartPdfPage(ch);
-                        const previewSnippet = hasBrokenVietnameseSpacing(
-                          cleanText,
-                        )
-                          ? ""
-                          : cleanText.replace(/\s+/g, " ").slice(0, 120);
-                        return (
-                          <button
-                            key={ch.id}
-                            type="button"
-                            onClick={() =>
-                              navigate(
-                                `/read/${resource.id}?chapter=${ch.chapter_number}`,
-                              )
-                            }
-                            className="group flex w-full items-center justify-between gap-4 py-3.5 px-2 rounded-lg text-left hover:bg-apple-surface/80 transition-colors"
-                          >
-                            <div className="flex items-baseline gap-3 min-w-0">
-                              <span className="shrink-0 rounded bg-ruby-50 px-2 py-0.5 font-mono text-[11.5px] font-semibold text-ruby-700">
-                                {startPdfPage
-                                  ? `Tr. ${startPdfPage}`
-                                  : `Chương ${ch.chapter_number}`}
-                              </span>
-                              <div className="min-w-0">
-                                <p className="truncate text-[14.5px] font-medium text-apple-ink group-hover:text-ruby-700 transition-colors">
-                                  {ch.title}
-                                </p>
-                                {previewSnippet && (
-                                  <p className="mt-0.5 line-clamp-1 text-[12.5px] text-apple-muted">
-                                    {previewSnippet}
+                  if (visibleChapters.length === 0) return null;
+
+                  return (
+                    <div className="rounded-xl border border-black/[0.08] bg-white p-6 sm:p-7 shadow-apple-sm">
+                      <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-black/[0.06]">
+                        <div className="flex items-center gap-2">
+                          <ListOrdered className="h-4 w-4 text-ruby-700" />
+                          <h2 className="text-[17px] font-semibold text-apple-ink">
+                            Mục lục chương
+                          </h2>
+                        </div>
+                        <span className="text-[12.5px] text-apple-muted">
+                          {visibleChapters.length} mục -{" "}
+                          {Math.max(page_count, visibleChapters.length * 2)} trang
+                          đọc 3D
+                        </span>
+                      </div>
+
+                      <div className="mt-2 divide-y divide-black/[0.06]">
+                        {visibleChapters.map((ch) => {
+                          const { cleanText } = parseChapterPdfMeta(ch.content);
+                          const startPdfPage = resolveChapterStartPdfPage(ch);
+                          const previewSnippet = hasBrokenVietnameseSpacing(
+                            cleanText,
+                          )
+                            ? ""
+                            : cleanText.replace(/\s+/g, " ").slice(0, 120);
+                          return (
+                            <button
+                              key={ch.id}
+                              type="button"
+                              onClick={() =>
+                                navigate(
+                                  `/read/${resource.id}?chapter=${ch.chapter_number}`,
+                                )
+                              }
+                              className="group flex w-full items-center justify-between gap-4 py-3.5 px-2 rounded-lg text-left hover:bg-apple-surface/80 transition-colors"
+                            >
+                              <div className="flex items-baseline gap-3 min-w-0">
+                                <span className="shrink-0 rounded bg-ruby-50 px-2 py-0.5 font-mono text-[11.5px] font-semibold text-ruby-700">
+                                  {startPdfPage
+                                    ? `Tr. ${startPdfPage}`
+                                    : `Chương ${ch.chapter_number}`}
+                                </span>
+                                <div className="min-w-0">
+                                  <p className="truncate text-[14.5px] font-medium text-apple-ink group-hover:text-ruby-700 transition-colors">
+                                    {ch.title}
                                   </p>
-                                )}
+                                  {previewSnippet && (
+                                    <p className="mt-0.5 line-clamp-1 text-[12.5px] text-apple-muted">
+                                      {previewSnippet}
+                                    </p>
+                                  )}
+                                </div>
                               </div>
-                            </div>
-                            <span className="inline-flex shrink-0 items-center gap-1 text-[12.5px] font-medium text-apple-muted group-hover:text-ruby-700">
-                              <span>Đọc</span>
-                              <ChevronRight className="h-4 w-4" />
-                            </span>
-                          </button>
-                        );
-                      })}
+                              <span className="inline-flex shrink-0 items-center gap-1 text-[12.5px] font-medium text-apple-muted group-hover:text-ruby-700">
+                                <span>Đọc</span>
+                                <ChevronRight className="h-4 w-4" />
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
-                  )}
-                </div>
+                  );
+                })()}
 
                 {/* Mobile/Tablet QR Card */}
                 <div className="lg:hidden">
@@ -848,33 +816,29 @@ export function ResourcePreviewPage() {
                           </p>
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        disabled={preparingTts}
-                        onClick={handleListenAudio}
-                        className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3.5 py-2 text-[12.5px] font-semibold disabled:opacity-60 transition-colors ${
-                          isThisAudioPlaying
-                            ? "bg-emerald-600 text-white hover:bg-emerald-700"
-                            : "bg-indigo-600 text-white hover:bg-indigo-700"
-                        }`}
-                      >
-                        {preparingTts ? (
-                          <>
-                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                            <span>Đang chuẩn bị...</span>
-                          </>
-                        ) : isThisAudioPlaying ? (
-                          <>
-                            <Pause className="h-3.5 w-3.5 fill-current" />
-                            <span>Tạm dừng đọc</span>
-                          </>
-                        ) : (
-                          <>
-                            <Play className="h-3.5 w-3.5 fill-current" />
-                            <span>Nghe ngay</span>
-                          </>
-                        )}
-                      </button>
+                      {hasRecordedAudio && (
+                        <button
+                          type="button"
+                          onClick={handleListenAudio}
+                          className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3.5 py-2 text-[12.5px] font-semibold transition-colors ${
+                            isThisAudioPlaying
+                              ? "bg-emerald-600 text-white hover:bg-emerald-700"
+                              : "bg-ruby-700 text-white hover:bg-ruby-800"
+                          }`}
+                        >
+                          {isThisAudioPlaying ? (
+                            <>
+                              <Pause className="h-3.5 w-3.5 fill-current" />
+                              <span>Tạm dừng</span>
+                            </>
+                          ) : (
+                            <>
+                              <Play className="h-3.5 w-3.5 fill-current" />
+                              <span>Nghe ngay</span>
+                            </>
+                          )}
+                        </button>
+                      )}
                     </div>
                   )}
 
@@ -988,8 +952,55 @@ export function ResourcePreviewPage() {
             <aside className="lg:col-span-4 space-y-6">
               <BookQrCard resource={resource} />
 
-              {same_category.length > 0 && (
-                <div className="rounded-xl border border-black/[0.08] bg-white p-5 shadow-apple-sm">
+              {resource.section === "videos" &&
+                suggestedBooksForVideo.length > 0 && (
+                  <div className="rounded-lg border border-black/[0.08] bg-white p-5 shadow-apple-sm">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="inline-flex items-center gap-1.5 text-[15px] font-semibold text-apple-ink">
+                        <BookOpen className="h-4 w-4 text-ruby-700" />
+                        <span>Gợi ý sách nên đọc</span>
+                      </h3>
+                      <Link
+                        to="/library/books"
+                        className="text-[12px] font-medium text-ruby-700 hover:underline"
+                      >
+                        Tủ sách
+                      </Link>
+                    </div>
+                    <div className="mt-3 divide-y divide-black/[0.06]">
+                      {suggestedBooksForVideo.map((book) => (
+                        <button
+                          key={book.id}
+                          type="button"
+                          onClick={() => navigate(`/resource/${book.id}`)}
+                          className="group flex w-full items-center gap-3 py-2.5 text-left"
+                        >
+                          <div className="h-[58px] w-[42px] shrink-0 overflow-hidden rounded-[4px] border border-black/[0.08] bg-apple-surface">
+                            <img
+                              src={book.cover_url}
+                              alt={book.title}
+                              className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                            />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <p className="text-[10.5px] font-semibold uppercase tracking-wider text-ruby-700">
+                              {book.category_name || "Sách"}
+                            </p>
+                            <p className="line-clamp-2 text-[13px] font-semibold leading-snug text-apple-ink group-hover:text-ruby-700 transition-colors">
+                              {book.title}
+                            </p>
+                            <p className="mt-0.5 truncate text-[11.5px] text-apple-muted">
+                              {book.author}
+                            </p>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+              {resource.section !== "videos" && same_category.length > 0 && (
+                <div className="rounded-lg border border-black/[0.08] bg-white p-5 shadow-apple-sm">
                   <h3 className="text-[15px] font-semibold text-apple-ink">
                     Cùng chuyên mục{" "}
                     {resource.category_name || sectionMeta?.label}
@@ -1016,6 +1027,69 @@ export function ResourcePreviewPage() {
               )}
             </aside>
           </div>
+        )}
+
+        {/* Horizontal Same-Category Video Grid for Video Detail Pages */}
+        {resource.section === "videos" && same_category.length > 0 && (
+          <section className="mt-8 border-t border-black/[0.08] pt-6">
+            <div className="mb-4 flex items-center justify-between gap-2">
+              <h3 className="text-[17px] font-bold tracking-tight text-apple-ink">
+                Cùng chuyên mục{" "}
+                {resource.category_name || sectionMeta?.label}
+              </h3>
+              <Link
+                to="/library/videos"
+                className="text-[13px] font-semibold text-ruby-700 hover:underline"
+              >
+                Xem tất cả video
+              </Link>
+            </div>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {same_category.slice(0, 4).map((rel) => (
+                <button
+                  key={rel.id}
+                  type="button"
+                  onClick={() => navigate(`/resource/${rel.id}`)}
+                  className="group flex flex-col overflow-hidden rounded-lg border border-black/[0.08] bg-white text-left shadow-apple-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-ruby-700/35 hover:shadow-apple-md"
+                >
+                  <div className="relative aspect-[16/9] w-full overflow-hidden bg-black">
+                    {rel.cover_url ? (
+                      <img
+                        src={rel.cover_url}
+                        alt={rel.title}
+                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                      />
+                    ) : (
+                      <div className="flex h-full w-full items-center justify-center text-white/40">
+                        <Film className="h-6 w-6" />
+                      </div>
+                    )}
+                    <div className="absolute inset-0 flex items-center justify-center bg-black/25">
+                      <span className="flex h-9 w-9 items-center justify-center rounded-full bg-black/65 text-white ring-1 ring-white/40 transition-transform group-hover:scale-110 group-hover:bg-ruby-700">
+                        <Play className="ml-0.5 h-4 w-4 fill-white" />
+                      </span>
+                    </div>
+                    {rel.duration_seconds ? (
+                      <span className="absolute bottom-1.5 right-1.5 rounded bg-black/80 px-1.5 py-0.5 font-mono text-[10px] text-white">
+                        {formatDuration(rel.duration_seconds)}
+                      </span>
+                    ) : null}
+                  </div>
+                  <div className="flex flex-1 flex-col p-3.5">
+                    <span className="text-[10.5px] font-semibold uppercase tracking-wider text-ruby-700">
+                      {rel.category_name || "Video"}
+                    </span>
+                    <p className="mt-1 line-clamp-2 text-[13.5px] font-semibold leading-snug text-apple-ink group-hover:text-ruby-700 transition-colors">
+                      {rel.title}
+                    </p>
+                    <p className="mt-auto pt-2 text-[11.5px] text-apple-muted">
+                      {rel.author}
+                    </p>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </section>
         )}
       </div>
     </main>

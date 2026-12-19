@@ -13,12 +13,10 @@ import {
   FileText,
   Headphones,
   List,
-  Loader2,
   Minus,
   Moon,
   Pause,
   Plus,
-  Radio,
   Sun,
   X,
 } from "lucide-react";
@@ -30,11 +28,12 @@ import {
   type ReaderTheme,
 } from "../components/reader/FlipBook3D";
 import { useAudioStore } from "../store/audioStore";
-import { buildSpeechTextForResource } from "../utils/ttsEngine";
+
 import {
-  extractCleanTextFromPdfUrl,
+  detectPdfMainContentStartPage,
   getPdfOutlineEntries,
   hasBrokenVietnameseSpacing,
+  isAutoChunkChapterTitle,
   isPdfUrl,
   openPdfDocumentFromUrl,
   parseChapterPdfMeta,
@@ -235,7 +234,6 @@ export function BookReaderPage() {
   const [fontSizeIdx, setFontSizeIdx] = useState(2); // 16px default (text books only)
   const [currentPage, setCurrentPage] = useState(0);
   const [tocOpen, setTocOpen] = useState(false);
-  const [preparingTts, setPreparingTts] = useState(false);
 
   // Original PDF 3D rendering state
   const pdfDocRef = useRef<pdfjsLib.PDFDocumentProxy | null>(null);
@@ -246,6 +244,8 @@ export function BookReaderPage() {
     undefined,
   );
   const [pdfOutline, setPdfOutline] = useState<PdfOutlineEntry[]>([]);
+  const [mainContentPdfPage, setMainContentPdfPage] = useState<number>(1);
+  const hasAutoJumpedRef = useRef(false);
   const [pdfPageImages, setPdfPageImages] = useState<Record<number, string>>(
     {},
   );
@@ -255,7 +255,6 @@ export function BookReaderPage() {
   const activeTrack = useAudioStore((s) => s.activeTrack);
   const isPlaying = useAudioStore((s) => s.isPlaying);
   const playTrack = useAudioStore((s) => s.playTrack);
-  const playTtsResource = useAudioStore((s) => s.playTtsResource);
 
   const fontSize = FONT_SIZES[fontSizeIdx];
   const resource = detail?.resource;
@@ -297,6 +296,8 @@ export function BookReaderPage() {
     setPdfLoadFailed(false);
     setPdfTotalPages(0);
     setPdfOutline([]);
+    setMainContentPdfPage(1);
+    hasAutoJumpedRef.current = false;
     setPdfPageImages({});
     inFlightPagesRef.current.clear();
 
@@ -332,7 +333,11 @@ export function BookReaderPage() {
         if (vp.width > 0 && vp.height > 0) {
           setPdfAspectRatio(vp.width / vp.height);
         }
+        const detectedStart = await detectPdfMainContentStartPage(pdf, outline);
+        if (cancelled) return;
+
         setPdfOutline(outline);
+        setMainContentPdfPage(detectedStart);
         setPdfTotalPages(total);
         setPdfLoading(false);
       })
@@ -396,7 +401,7 @@ export function BookReaderPage() {
         }
         inFlightPagesRef.current.add(pageNum);
         try {
-          const blobUrl = await renderPdfPageToBlobUrl(pdf, pageNum, 900);
+          const blobUrl = await renderPdfPageToBlobUrl(pdf, pageNum, 1150);
           if (cancelled || pdfDocRef.current !== pdf) {
             if (blobUrl.startsWith("blob:")) URL.revokeObjectURL(blobUrl);
             return;
@@ -452,17 +457,14 @@ export function BookReaderPage() {
       const map: Record<number, number> = {};
       const items: TocEntry[] = [];
 
-      // Check whether saved DB chapters are clean or have legacy broken spacing
-      const hasLegacyBrokenChapters = chapters.some(
+      // Only show TOC if PDF has built-in embedded Outline OR admin explicitly added real chapters
+      const manualCleanChapters = chapters.filter(
         (c) =>
-          hasBrokenVietnameseSpacing(c.title) ||
-          hasBrokenVietnameseSpacing(c.content),
+          !isAutoChunkChapterTitle(c.title) &&
+          !hasBrokenVietnameseSpacing(c.title),
       );
 
-      if (
-        pdfOutline.length >= 2 &&
-        (chapters.length === 0 || hasLegacyBrokenChapters)
-      ) {
+      if (pdfOutline.length > 0) {
         pdfOutline.forEach((entry, idx) => {
           const targetIdx = Math.min(
             pdfPages.length - 1,
@@ -478,15 +480,16 @@ export function BookReaderPage() {
             displayPageLabel: `Tr. ${entry.pageNumber}`,
           });
         });
-      } else if (chapters.length > 0) {
-        chapters.forEach((ch, idx) => {
+      } else if (manualCleanChapters.length > 0) {
+        manualCleanChapters.forEach((ch, idx) => {
           const resolvedPdfPage = resolveChapterStartPdfPage(ch);
           const fallbackPdfPage = Math.max(
             1,
             Math.min(
               pdfTotalPages,
-              Math.round((idx / Math.max(1, chapters.length)) * pdfTotalPages) +
-                1,
+              Math.round(
+                (idx / Math.max(1, manualCleanChapters.length)) * pdfTotalPages,
+              ) + 1,
             ),
           );
           const pdfPageNum = resolvedPdfPage
@@ -503,22 +506,6 @@ export function BookReaderPage() {
             title: ch.title,
             targetPageIndex: targetIdx,
             displayPageLabel: `Tr. ${pdfPageNum}`,
-          });
-        });
-      } else if (pdfOutline.length > 0) {
-        pdfOutline.forEach((entry, idx) => {
-          const targetIdx = Math.min(
-            pdfPages.length - 1,
-            Math.max(0, entry.pageNumber - 1 + coverOffset),
-          );
-          const chNum = idx + 1;
-          map[chNum] = targetIdx;
-          items.push({
-            id: `outline-${chNum}`,
-            chapterNumber: chNum,
-            title: entry.title,
-            targetPageIndex: targetIdx,
-            displayPageLabel: `Tr. ${entry.pageNumber}`,
           });
         });
       }
@@ -596,6 +583,24 @@ export function BookReaderPage() {
   }, [currentPage, pages.length]);
 
   useEffect(() => {
+    if (
+      hasOriginalPdf &&
+      pdfTotalPages > 0 &&
+      mainContentPdfPage > 1 &&
+      !hasAutoJumpedRef.current &&
+      pages.length > 0
+    ) {
+      hasAutoJumpedRef.current = true;
+      const coverOffset = prependSeparateCover ? 1 : 0;
+      const targetIdx = Math.min(
+        pages.length - 1,
+        Math.max(0, mainContentPdfPage - 1 + coverOffset),
+      );
+      setCurrentPage(targetIdx);
+    }
+  }, [hasOriginalPdf, pdfTotalPages, mainContentPdfPage, prependSeparateCover, pages.length]);
+
+  useEffect(() => {
     const onEsc = (e: KeyboardEvent) => {
       if (e.key === "Escape" && tocOpen) setTocOpen(false);
     };
@@ -663,49 +668,13 @@ export function BookReaderPage() {
     ((matchedAudio && activeTrack?.id === matchedAudio.id) ||
       activeTrack?.id === resource.id);
 
-  const handleListenBook = async () => {
+  const handleListenBook = () => {
     if (matchedAudio && matchedAudio.audio_url) {
       playTrack(
         matchedAudio,
         audioCatalog.length > 0 ? audioCatalog : [matchedAudio],
       );
-      return;
     }
-
-    // For PDF books: always prefer clean Vietnamese text extracted with fixed glyph spacing
-    const needsFreshPdfText =
-      isPdfUrl(resource.file_url) &&
-      (chapters.length === 0 ||
-        chapters.some((c) => hasBrokenVietnameseSpacing(c.content)));
-
-    if (needsFreshPdfText && resource.file_url) {
-      setPreparingTts(true);
-      try {
-        const cleanPdfText = await extractCleanTextFromPdfUrl(
-          resource.file_url,
-          {
-            skipFirstPage: !prependSeparateCover,
-          },
-        );
-        const intro = [
-          resource.title + ".",
-          resource.author ? `Tác giả: ${resource.author}.` : "",
-          cleanPdfText || resource.summary || "",
-        ]
-          .filter(Boolean)
-          .join("\n\n");
-        playTtsResource(resource, intro);
-      } catch {
-        const fallbackText = buildSpeechTextForResource(resource, chapters);
-        playTtsResource(resource, fallbackText);
-      } finally {
-        setPreparingTts(false);
-      }
-      return;
-    }
-
-    const speechText = buildSpeechTextForResource(resource, chapters);
-    playTtsResource(resource, speechText);
   };
 
   const leftPage = pages[currentPage];
@@ -780,17 +749,19 @@ export function BookReaderPage() {
             </div>
           </div>
 
-          {/* Right: TOC, Original PDF badge or Font Size A-/A+, 3 Reading Themes, Audio/TTS */}
+          {/* Right: TOC (only when book has TOC), Original PDF badge or Font Size A-/A+, 3 Reading Themes, Audio/TTS */}
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-            {/* TOC Toggle */}
-            <button
-              type="button"
-              onClick={() => setTocOpen(true)}
-              className={`inline-flex h-8.5 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[12px] font-medium transition-colors ${desk.control}`}
-            >
-              <List className="h-3.5 w-3.5" />
-              <span className="hidden md:inline">Mục lục</span>
-            </button>
+            {/* TOC Toggle — hidden when original PDF has no built-in TOC */}
+            {(!hasOriginalPdf || tocItems.length > 0) && (
+              <button
+                type="button"
+                onClick={() => setTocOpen(true)}
+                className={`inline-flex h-8.5 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[12px] font-medium transition-colors ${desk.control}`}
+              >
+                <List className="h-3.5 w-3.5" />
+                <span className="hidden md:inline">Mục lục</span>
+              </button>
+            )}
 
             {/* Show Original PDF badge + Download when displaying original PDF; A-/A+ for text books */}
             {hasOriginalPdf ? (
@@ -887,49 +858,38 @@ export function BookReaderPage() {
               </button>
             </div>
 
-            {/* Background Audiobook / Offline TTS Voice Reader Button */}
-            <button
-              type="button"
-              disabled={preparingTts}
-              onClick={handleListenBook}
-              title={
-                hasRecordedAudio
-                  ? "Vừa đọc vừa nghe sách nói trong nền"
-                  : "Chuyển nội dung sách thành giọng đọc tự động (Offline)"
-              }
-              className={`inline-flex h-8.5 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] font-medium disabled:opacity-60 transition-colors ${
-                isThisAudioPlaying
-                  ? "bg-emerald-600 text-white"
-                  : hasRecordedAudio
-                    ? "bg-ruby-700 text-white hover:bg-ruby-800"
-                    : "bg-indigo-600 text-white hover:bg-indigo-700"
-              }`}
-            >
-              {preparingTts ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : isThisAudioPlaying ? (
-                <Pause className="h-3.5 w-3.5" />
-              ) : hasRecordedAudio ? (
-                <Headphones className="h-3.5 w-3.5" />
-              ) : (
-                <Radio className="h-3.5 w-3.5" />
-              )}
-              <span className="hidden xl:inline">
-                {preparingTts
-                  ? "Đang chuẩn bị..."
-                  : isThisAudioPlaying
-                    ? "Đang phát"
-                    : hasRecordedAudio
-                      ? "Sách nói"
-                      : "Đọc tự động"}
-              </span>
-            </button>
+            {/* Background Audiobook Button (only when MP3/audio is uploaded) */}
+            {hasRecordedAudio && (
+              <button
+                type="button"
+                onClick={handleListenBook}
+                title="Vừa đọc vừa nghe sách nói trong nền"
+                className={`inline-flex h-8.5 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] font-medium transition-colors ${
+                  isThisAudioPlaying
+                    ? "bg-emerald-600 text-white"
+                    : "bg-ruby-700 text-white hover:bg-ruby-800"
+                }`}
+              >
+                {isThisAudioPlaying ? (
+                  <Pause className="h-3.5 w-3.5" />
+                ) : (
+                  <Headphones className="h-3.5 w-3.5" />
+                )}
+                <span className="hidden xl:inline">
+                  {isThisAudioPlaying ? "Đang phát" : "Sách nói"}
+                </span>
+              </button>
+            )}
           </div>
         </div>
       </header>
 
       {/* Main Interactive Press-and-Hold Drag-to-Flip 3D Book Stage */}
-      <main className="relative z-10 mx-auto flex w-full max-w-[1080px] flex-1 flex-col justify-center px-3 py-4 sm:px-6 sm:py-5">
+      <main
+        className={`relative z-10 mx-auto flex w-full flex-1 flex-col justify-center px-3 py-4 sm:px-6 sm:py-5 ${
+          hasOriginalPdf ? "max-w-[1260px]" : "max-w-[1080px]"
+        }`}
+      >
         <FlipBook3D
           ref={flipBookRef}
           bookTitle={resource.title}
@@ -945,7 +905,11 @@ export function BookReaderPage() {
         />
 
         {/* Progress Scrubber & Interactive Hints */}
-        <div className="mx-auto mt-5 w-full max-w-[880px] pb-16">
+        <div
+          className={`mx-auto mt-5 w-full pb-16 ${
+            hasOriginalPdf ? "max-w-[1090px]" : "max-w-[880px]"
+          }`}
+        >
           <div className="flex flex-wrap items-center justify-between gap-3 text-[11.5px]">
             <span className={desk.muted}>
               Nhấn giữ và kéo trang để lật 3D, hoặc bấm mũi tên / phím{" "}

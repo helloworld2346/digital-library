@@ -2,6 +2,8 @@ package router
 
 import (
 	"net/http"
+	"os"
+	"path/filepath"
 
 	"digital-library/backend/internal/auth"
 	"digital-library/backend/internal/handlers"
@@ -29,6 +31,11 @@ func New(d Deps) *gin.Engine {
 	catH := handlers.NewCategoryHandler(d.Categories)
 	resH := handlers.NewResourceHandler(d.Resources)
 	mediaH := handlers.NewMediaHandler(d.Storage, d.MaxUploadBytes)
+	ttsModelsDir := os.Getenv("TTS_MODELS_DIR")
+	if ttsModelsDir == "" {
+		ttsModelsDir = filepath.Join("storage", "tts-models")
+	}
+	ttsH := handlers.NewTtsHandler(ttsModelsDir)
 
 	v1 := r.Group("/api/v1")
 	{
@@ -46,6 +53,8 @@ func New(d Deps) *gin.Engine {
 		v1.GET("/resources/:id", resH.GetDetail)
 		v1.GET("/resources/:id/pages", resH.ListPages)
 		v1.GET("/media/*filepath", mediaH.Serve)
+		v1.GET("/tts/voices", ttsH.ListVoices)
+		v1.POST("/tts/speak", ttsH.Speak)
 
 		// Admin-protected write endpoints
 		admin := v1.Group("")

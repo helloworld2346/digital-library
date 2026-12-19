@@ -225,33 +225,26 @@ export function ResourceFormModal({
         setValue('cover_url', uploadedCover.url, { shouldDirty: true });
       }
 
-      // Auto-extract TOC & Chapters
+      // Auto-extract TOC ONLY when the PDF has a built-in embedded Outline / Bookmarks
       const extracted = await extractChaptersFromPdf(file, {
         skipFirstPage: coverMode === 'pdf_page_1',
       });
 
-      if (extracted.isScannedLikely) {
-        setPdfNotice({
-          tone: 'warning',
-          text: `Đã tải tệp PDF (${extracted.totalPages} trang)${
-            coverMode === 'pdf_page_1' ? ' và trích xuất ảnh bìa từ Trang 1' : ''
-          }. Tuy nhiên tệp PDF này là bản scan ảnh chưa có lớp chữ (OCR), nên chưa thể tự tách chữ chương - đồng chí có thể nhập nhanh mục lục bên dưới hoặc độc giả vẫn tải/xem bản PDF gốc.`,
-        });
-      } else if (extracted.chapters.length > 0) {
+      if (extracted.method === 'outline' && extracted.chapters.length > 0) {
         setChapters(extracted.chapters);
-        const methodLabel =
-          extracted.method === 'outline'
-            ? 'Mục lục nhúng (PDF Outline)'
-            : extracted.method === 'headings'
-              ? 'nhận diện tiêu đề Chương/Phần'
-              : 'chia nhóm trang cân bằng';
         setPdfNotice({
           tone: 'success',
-          text: `Hoàn tất! Đã tự động tách ${extracted.chapters.length} chương từ ${extracted.totalPages} trang PDF bằng ${methodLabel}${
-            coverMode === 'pdf_page_1'
-              ? ' (đã tách Trang 1 làm ảnh bìa và bỏ qua Trang 1 khỏi nội dung đọc)'
-              : ' (giữ nguyên từ Trang 1 vào nội dung đọc)'
-          }. Đồng chí có thể rà soát hoặc chỉnh sửa lại tên chương bên dưới.`,
+          text: `Hoàn tất! Đã đọc ${extracted.chapters.length} mục từ Mục lục có sẵn trong tệp PDF (${extracted.totalPages} trang)${
+            coverMode === 'pdf_page_1' ? ' và trích xuất ảnh bìa từ Trang 1' : ''
+          }. Trình đọc 3D sẽ hiển thị nguyên bản các trang PDF gốc.`,
+        });
+      } else {
+        setChapters([]);
+        setPdfNotice({
+          tone: 'success',
+          text: `Đã tải tệp PDF (${extracted.totalPages} trang)${
+            coverMode === 'pdf_page_1' ? ' và trích xuất ảnh bìa từ Trang 1' : ''
+          }. Tệp PDF này không có mục lục nhúng sẵn nên hệ thống bỏ qua mục lục tự động và giữ nguyên toàn bộ trang PDF gốc trong trình đọc 3D.`,
         });
       }
     } catch {

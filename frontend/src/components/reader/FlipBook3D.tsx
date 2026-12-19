@@ -305,9 +305,11 @@ export const FlipBook3D = forwardRef<FlipBook3DHandle, FlipBook3DProps>(function
     ];
   }, [pages]);
 
-  // Compute compact page dimensions respecting PDF aspect ratio when available
+  const isPdfMode = useMemo(() => paddedPages.some((p) => p.isPdfPage), [paddedPages]);
+
+  // Compute comfortable page dimensions — enlarged for original PDF pages so text is crisp & readable
   const { pageWidth, pageHeight } = useMemo(() => {
-    const baseHeight = 565;
+    const baseHeight = isPdfMode ? 580 : 500;
     if (pageAspectRatio && Number.isFinite(pageAspectRatio)) {
       const clampedRatio = Math.min(0.86, Math.max(0.64, pageAspectRatio));
       return {
@@ -315,8 +317,8 @@ export const FlipBook3D = forwardRef<FlipBook3DHandle, FlipBook3DProps>(function
         pageHeight: baseHeight,
       };
     }
-    return { pageWidth: 440, pageHeight: 560 };
-  }, [pageAspectRatio]);
+    return isPdfMode ? { pageWidth: 435, pageHeight: 580 } : { pageWidth: 390, pageHeight: 500 };
+  }, [pageAspectRatio, isPdfMode]);
 
   useImperativeHandle(
     ref,
@@ -399,10 +401,10 @@ export const FlipBook3D = forwardRef<FlipBook3DHandle, FlipBook3DProps>(function
       width: pageWidth,
       height: pageHeight,
       size: 'stretch',
-      minWidth: 260,
-      maxWidth: Math.max(465, pageWidth + 20),
-      minHeight: 370,
-      maxHeight: Math.max(590, pageHeight + 25),
+      minWidth: isPdfMode ? 300 : 260,
+      maxWidth: isPdfMode ? Math.max(580, pageWidth + 30) : Math.max(465, pageWidth + 20),
+      minHeight: isPdfMode ? 380 : 340,
+      maxHeight: isPdfMode ? Math.max(600, pageHeight + 20) : Math.max(520, pageHeight + 20),
       startPage,
       drawShadow: true,
       maxShadowOpacity: theme === 'dark' ? 0.56 : 0.3,
@@ -518,7 +520,7 @@ export const FlipBook3D = forwardRef<FlipBook3DHandle, FlipBook3DProps>(function
       : currentPage + 1 < paddedPages.length;
 
   return (
-    <div className="relative mx-auto w-full max-w-[960px]">
+    <div className={`relative mx-auto w-full ${isPdfMode ? 'max-w-[1180px]' : 'max-w-[960px]'}`}>
       {/* Hidden React template rendered cleanly, then cloned into PageFlip host */}
       <div ref={templateRef} className="hidden" aria-hidden="true">
         {paddedPages.map((page, idx) => (
@@ -540,10 +542,14 @@ export const FlipBook3D = forwardRef<FlipBook3DHandle, FlipBook3DProps>(function
       </div>
 
       {/* Interactive StPageFlip Book Stage */}
-      <div className="relative flex items-center justify-center px-0 md:px-10">
+      <div className="relative flex items-center justify-center px-0 md:px-11">
         <div
           ref={stageRef}
-          className="pageflip-book-shell w-full max-w-[880px] min-h-[420px] sm:min-h-[520px] cursor-grab active:cursor-grabbing"
+          className={`pageflip-book-shell w-full cursor-grab active:cursor-grabbing ${
+            isPdfMode
+              ? 'max-w-[1090px] min-h-[500px] sm:min-h-[650px]'
+              : 'max-w-[880px] min-h-[420px] sm:min-h-[520px]'
+          }`}
         />
 
         {/* Floating Prev / Next Controls */}

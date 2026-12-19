@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight, GripHorizontal, Sparkles } from 'lucide-react';
 import { useResources } from '../../api/library';
+import { SectionHeading } from '../common/SectionHeading';
 
 export function BookCarousel() {
   const navigate = useNavigate();
@@ -68,60 +69,54 @@ export function BookCarousel() {
 
   return (
     <section
-      className="relative overflow-hidden border-y border-white/10 py-16 text-white"
+      className="relative overflow-hidden border-y border-amber-900/[0.08] py-9 sm:py-10 text-apple-ink"
       style={{
         background:
-          'linear-gradient(135deg, #14151A 0%, #1C1A21 48%, #221518 100%)',
+          'linear-gradient(135deg, #FBF7F0 0%, #F6EFE2 52%, #FBF7F0 100%)',
       }}
     >
-      {/* Distinct Dark Showcase Ambient Glow & Subtle Grid */}
+      {/* Subtle Light Ambient Glow & Grid */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0"
         style={{
           backgroundImage:
-            'radial-gradient(circle at 16% 12%, rgba(200, 30, 30, 0.24) 0%, transparent 42%), radial-gradient(circle at 86% 88%, rgba(217, 169, 82, 0.16) 0%, transparent 45%), radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px)',
+            'radial-gradient(circle at 16% 12%, rgba(185, 28, 28, 0.05) 0%, transparent 42%), radial-gradient(circle at 86% 88%, rgba(217, 169, 82, 0.07) 0%, transparent 45%), radial-gradient(rgba(0, 0, 0, 0.04) 1px, transparent 1px)',
           backgroundSize: '100% 100%, 100% 100%, 26px 26px',
         }}
       />
 
       <div className="relative z-10 mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-10">
-        <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <p className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold uppercase tracking-widest text-amber-300">
-              <Sparkles className="h-3.5 w-3.5" />
-              <span>Không gian trưng bày ấn phẩm mới</span>
-            </p>
-            <h2 className="mt-1 text-2xl font-semibold tracking-tight text-white sm:text-[26px]">
-              Băng chuyền Sách Mới
-            </h2>
-          </div>
+        <SectionHeading
+          eyebrow="Không gian trưng bày ấn phẩm mới"
+          title="Băng chuyền Sách Mới"
+          icon={<Sparkles className="h-3.5 w-3.5" />}
+        />
 
-          <div className="flex items-center gap-4">
-            <span className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.05] px-3 py-1.5 text-[12px] text-white/70">
-              <GripHorizontal className="h-4 w-4 text-amber-300" />
-              Kéo chuột hoặc vuốt để lướt nhanh
-            </span>
-            <button
-              type="button"
-              onClick={() => navigate('/library/books')}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300/30 bg-amber-300/10 px-3.5 py-1.5 text-[13px] font-medium text-amber-200 hover:bg-amber-300/20 transition-colors"
-            >
-              <span>Xem toàn bộ tủ sách</span>
-              <ArrowRight className="h-4 w-4" />
-            </button>
-          </div>
+        <div className="mt-4 mb-5 flex flex-wrap items-center justify-center gap-3">
+          <span className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-black/[0.08] bg-white px-3 py-1.5 text-[12px] text-apple-muted shadow-apple-sm">
+            <GripHorizontal className="h-4 w-4 text-ruby-700" />
+            Kéo chuột hoặc vuốt để lướt nhanh
+          </span>
+          <button
+            type="button"
+            onClick={() => navigate('/library/books')}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-ruby-700/25 bg-ruby-50 px-3.5 py-1.5 text-[13px] font-medium text-ruby-700 hover:bg-ruby-100 transition-colors"
+          >
+            <span>Xem toàn bộ tủ sách</span>
+            <ArrowRight className="h-4 w-4" />
+          </button>
         </div>
       </div>
 
-      {/* Edge fade masks for sleek cinema feel */}
+      {/* Edge fade masks */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-y-0 left-0 z-20 hidden w-16 bg-gradient-to-r from-[#14151A] to-transparent lg:block"
+        className="pointer-events-none absolute inset-y-0 left-0 z-20 hidden w-16 bg-gradient-to-r from-[#FBF7F0] to-transparent lg:block"
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-y-0 right-0 z-20 hidden w-16 bg-gradient-to-l from-[#221518] to-transparent lg:block"
+        className="pointer-events-none absolute inset-y-0 right-0 z-20 hidden w-16 bg-gradient-to-l from-[#FBF7F0] to-transparent lg:block"
       />
 
       {/* Auto-scroll + Mouse Drag + Touch Swipe Track */}
@@ -154,9 +149,9 @@ export function BookCarousel() {
               if (dragDistanceRef.current > 8) return;
               navigate(`/resource/${book.id}`);
             }}
-            className="group w-[198px] sm:w-[214px] shrink-0 rounded-xl border border-white/[0.1] bg-white/[0.06] p-3 backdrop-blur-md transition-all duration-300 ease-apple hover:-translate-y-1.5 hover:border-amber-300/40 hover:bg-white/[0.11] hover:shadow-[0_18px_38px_-12px_rgba(0,0,0,0.6)]"
+            className="group w-[198px] sm:w-[214px] shrink-0 rounded-lg border border-black/[0.08] bg-white p-3 shadow-apple-sm transition-all duration-300 ease-apple hover:-translate-y-1.5 hover:border-ruby-700/30 hover:shadow-apple-md"
           >
-            <div className="relative aspect-[3/4.1] w-full overflow-hidden rounded-lg bg-black/30 border border-white/10">
+            <div className="relative aspect-[3/4.1] w-full overflow-hidden rounded-lg bg-apple-surface border border-black/[0.06]">
               <img
                 src={book.cover_url}
                 alt={book.title}
@@ -164,19 +159,19 @@ export function BookCarousel() {
                 className="h-full w-full object-cover transition-transform duration-500 ease-apple group-hover:scale-[1.05]"
               />
               {book.publish_year && (
-                <span className="absolute right-2 top-2 rounded bg-black/65 px-1.5 py-0.5 text-[10.5px] font-semibold text-amber-200 backdrop-blur-sm">
+                <span className="absolute right-2 top-2 rounded bg-black/65 px-1.5 py-0.5 text-[10.5px] font-semibold text-white backdrop-blur-sm">
                   {book.publish_year}
                 </span>
               )}
             </div>
             <div className="mt-3 space-y-1">
-              <p className="truncate text-[11px] font-semibold uppercase tracking-wide text-amber-300/90">
+              <p className="truncate text-[11px] font-semibold uppercase tracking-wide text-ruby-700">
                 {book.category_name || 'Sách mới'}
               </p>
-              <h3 className="line-clamp-2 min-h-[38px] text-[13.5px] font-semibold leading-snug text-white group-hover:text-amber-200 transition-colors">
+              <h3 className="line-clamp-2 min-h-[38px] text-[13.5px] font-semibold leading-snug text-apple-ink group-hover:text-ruby-700 transition-colors">
                 {book.title}
               </h3>
-              <p className="truncate text-[12px] text-white/65">{book.author}</p>
+              <p className="truncate text-[12px] text-apple-muted">{book.author}</p>
             </div>
           </article>
         ))}
